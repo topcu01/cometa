@@ -304,7 +304,7 @@ public final class MainActivity extends Activity implements Drone.Listener {
             String text;
             if (wifiLostAt != 0 || silence > 2) {
                 text = String.format(new Locale("tr"),
-                        "BAĞLANTI KOPTU (%.0f sn). Çubuklar ortada. Neo'ya yaklaşın; kendiliğinden yeniden bağlanıyor.",
+                        "BAĞLANTI KOPTU (%.0f sn). Neo'ya komut gitmiyor. Yaklaşın; kendiliğinden yeniden bağlanıyor.",
                         silence);
             } else if (s.getBoolean("landing")) {
                 text = "İNİYOR. İptal için sol çubuğu yukarı itin.";

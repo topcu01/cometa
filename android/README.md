@@ -2,7 +2,7 @@
 
 The same flight core as on the computer (`crates/core`) behind one screen: live video, battery, height, distance, two sticks, Safe mode and a large button to land. The app is in Turkish for now.
 
-**State (2.3.0):** tried in the Android 15 emulator against a simulated Neo. Not yet with a real phone, a real drone, or its Bluetooth and Wi-Fi.
+**State (2.3.0):** tried in the Android 15 emulator against a simulated Neo. Not yet with a real phone or a real drone. The code that pairs over Bluetooth and joins the Wi-Fi compiles, but has never met either.
 
 ## Build
 
@@ -25,9 +25,10 @@ The first pairing needs the button of the drone. From then on the app remembers 
 
 | What | What the app does |
 |---|---|
-| The link is lost | The core stops steering after 2 s and asks again by itself. If the silence passed 8 s, it lands the drone when the link returns; left stick up cancels |
+| The link is lost | Nothing reaches the drone, not even centred sticks: the last thing it heard may be a stick held to one side. The core asks again by itself. If the silence passed 8 s, it lands the drone when the link returns; left stick up cancels |
 | Low battery | At 12 % the core starts a landing, in Safe mode too |
 | The app breaks | It centres the sticks before closing. If Android kills it outright, the last stick sent stands |
-| A call, or another app in front | Sticks centred within 250 ms, the link stays; they answer again once released |
+| A call | It rings as a notification: the pilot keeps the sticks, also after answering |
+| Another app in front | Sticks centred within 250 ms, the link stays; they answer again once released |
 
 What the drone does by itself when it hears nothing has not been tested.
