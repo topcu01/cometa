@@ -4,6 +4,7 @@
 //! (a call, a frozen screen), the core centres them after 250 ms and takes no more until
 //! they have been released.
 
+mod recorder;
 mod video;
 
 use cometa_core::ble::{self, BleOptions};
@@ -23,6 +24,7 @@ use std::time::Duration;
 struct Flight {
     session: Session,
     pictures: Arc<video::Queue>,
+    recording_ends: Arc<AtomicBool>,
 }
 
 static FLIGHT: Mutex<Option<Flight>> = Mutex::new(None);
@@ -70,6 +72,7 @@ pub extern "system" fn Java_io_github_topcu01_cometa_Core_start(
     _: JClass,
     ip: JString,
     port: jint,
+    flights: JString,
 ) {
     stop();
     let log = Arc::new(LogSink::new(&cometa_core::cred::config_dir()));
@@ -90,12 +93,22 @@ pub extern "system" fn Java_io_github_topcu01_cometa_Core_start(
         ..SessionConfig::new(log, Arc::new(NoGamepad))
     });
     session.start();
-    *cometa_core::sync::lock(&FLIGHT) = Some(Flight { session, pictures });
+    let recording_ends = Arc::new(AtomicBool::new(false));
+    let flights = text(&mut env, &flights);
+    if !flights.is_empty() {
+        recorder::start(session.shared(), flights.into(), recording_ends.clone());
+    }
+    *cometa_core::sync::lock(&FLIGHT) = Some(Flight {
+        session,
+        pictures,
+        recording_ends,
+    });
 }
 
 fn stop() {
     let flight = cometa_core::sync::lock(&FLIGHT).take();
     if let Some(mut flight) = flight {
+        flight.recording_ends.store(true, Ordering::Relaxed);
         flight.session.stop();
     }
 }
@@ -262,6 +275,7 @@ fn state(s: &Snapshot) -> String {
         "home_countdown": s.way_home.countdown_s,
         "home_warning": s.way_home.warning,
         "turn_at": s.way_home.plan.map(|p| p.turn_at_pct),
+        "reach": s.way_home.plan.map(|p| p.reach_m),
         "turn_in": s.way_home.plan.map(|p| p.left_s),
         "home": s.home.is_some_and(|h| h.homepoint_set),
         "pictures": s.video_decoded,

@@ -223,7 +223,9 @@ public final class MainActivity extends Activity implements Drone.Listener {
     }
 
     private void fly(String ip, int port) {
-        Core.start(ip, port);
+        // Readable over USB, by no other app. Metres only, never a position.
+        java.io.File flights = getExternalFilesDir("ucuslar");
+        Core.start(ip, port, flights == null ? "" : flights.getPath());
         new HomeRules(this).tell();
         Core.away(!front);
         flying = true;
@@ -353,9 +355,9 @@ public final class MainActivity extends Activity implements Drone.Listener {
             takeoff.setText(returning ? "DÖNÜŞÜ DURDUR" : motors ? "EVE DÖN (basılı tut)" : "KALK (basılı tut)");
             takeoff.setBackground(shape(returning ? AMBER : GREY));
             way.setText(s.isNull("turn_at") ? (motors ? "Eve dönüş hesaplanamıyor (GPS ya da pil verisi yok)" : "")
-                    : String.format(new Locale("tr"), "Eve dönüş: pil %%%d olunca, yaklaşık %d dk %02d sn sonra",
-                            (int) Math.ceil(s.getDouble("turn_at")), (int) s.getDouble("turn_in") / 60,
-                            (int) s.getDouble("turn_in") % 60));
+                    : String.format(new Locale("tr"), "Eve dönüşe yeter: %.0f m / %d dk %02d sn · Pil %%%d olunca döner",
+                            s.getDouble("reach"), (int) s.getDouble("turn_in") / 60,
+                            (int) s.getDouble("turn_in") % 60, (int) Math.ceil(s.getDouble("turn_at"))));
             ask.setVisibility(safeOn && !motors && s.isNull("signal_lost") ? View.VISIBLE : View.GONE);
             if (!motors && !s.isNull("signal_lost")) way.setText(signalLost(s.getString("signal_lost")));
             String warning = s.isNull("home_warning") ? "" : s.getString("home_warning");

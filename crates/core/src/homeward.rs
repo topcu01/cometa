@@ -60,6 +60,8 @@ pub struct Plan {
     pub turn_at_pct: f64,
     /// Flying time left until then, staying where it is.
     pub left_s: f64,
+    /// From this far the charge of now would still bring it home.
+    pub reach_m: f64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -200,21 +202,34 @@ impl Homeward {
             return None;
         }
         let height = r.height_m.max(0.0);
-        let top = if r.distance_m > CLIMBS_FROM_M {
-            height.max(r.return_height_m)
-        } else {
-            height
-        };
         let speed = self
             .slowest_ms
             .unwrap_or(UNKNOWN_MS)
             .clamp(SLOWEST_MS, CRUISE_MS);
-        let way_s =
-            TURN_S + (top - height) / CLIMB_MS + r.distance_m / speed + top / SINK_MS + TOUCHDOWN_S;
+        // Everything but the distance itself.
+        let fixed_s = |far: bool| {
+            let top = if far {
+                height.max(r.return_height_m)
+            } else {
+                height
+            };
+            TURN_S + (top - height) / CLIMB_MS + top / SINK_MS + TOUCHDOWN_S
+        };
+        let way_s = fixed_s(r.distance_m > CLIMBS_FROM_M) + r.distance_m / speed;
         let rate = self.rate(r);
         let way_pct = way_s * rate * rules.factor.max(1.0);
         let turn_at_pct = way_pct + COUNTDOWN_S * rate + rules.reserve_pct.max(0.0);
+        // The same sum, solved for the distance.
+        let way_left_s =
+            ((r.soc - rules.reserve_pct.max(0.0)) / rate - COUNTDOWN_S) / rules.factor.max(1.0);
+        let reach = |far| (way_left_s - fixed_s(far)) * speed;
+        let reach_m = if reach(true) > CLIMBS_FROM_M {
+            reach(true)
+        } else {
+            reach(false).clamp(0.0, CLIMBS_FROM_M)
+        };
         Some(Plan {
+            reach_m,
             way_s,
             way_pct,
             turn_at_pct,
@@ -325,6 +340,20 @@ mod tests {
             weak_link: false,
             soc: Some(soc),
             land_soc: 12.0,
+        }
+    }
+
+    #[test]
+    fn from_its_reach_it_would_turn_back_now() {
+        let h = Homeward::default();
+        for soc in [12.0, 14.0, 20.0, 35.0, 80.0] {
+            let reach = h.plan(&at(5.0, 2.0, soc), &Rules::DEFAULT).unwrap().reach_m;
+            if reach > 0.0 {
+                let there = h.plan(&at(reach, 2.0, soc), &Rules::DEFAULT).unwrap();
+                assert!(there.turn_at_pct <= soc + 1e-6, "{soc}: {reach}");
+            }
+            let beyond = h.plan(&at(reach + 1.0, 2.0, soc), &Rules::DEFAULT).unwrap();
+            assert!(beyond.turn_at_pct > soc, "{soc}: {reach}");
         }
     }
 
