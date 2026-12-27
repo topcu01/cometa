@@ -40,9 +40,11 @@ public final class MainActivity extends Activity implements Drone.Listener {
     private Button safe, land, takeoff, connect, forget, leave, ask;
     private View start;
     private Drone drone;
-    private boolean flying, front, safeOn = true, motors, ended, homeKnown, returning, heldInAir;
+    private boolean flying, front, safeOn = true, motors, ended, cut, homeKnown, returning, heldInAir;
     private long wifiLostAt, takeoffAt, noticeUntil;
     private String notice = "";
+    private String ip;
+    private int port;
     private int ticks;
 
     @Override
@@ -223,6 +225,8 @@ public final class MainActivity extends Activity implements Drone.Listener {
     }
 
     private void fly(String ip, int port) {
+        this.ip = ip;
+        this.port = port;
         // Readable over USB, by no other app. Metres only, never a position.
         java.io.File flights = getExternalFilesDir("ucuslar");
         Core.start(ip, port, flights == null ? "" : flights.getPath());
@@ -236,7 +240,13 @@ public final class MainActivity extends Activity implements Drone.Listener {
     }
 
     private void leave() {
-        if (motors && !ended) {
+        if (cut && ended) {
+            // In the air nobody can press the button of the Neo to pair: the phone is still
+            // on its Wi-Fi, and a new session needs no more.
+            fly(ip, port);
+            return;
+        }
+        if (motors) {
             message.setText("Motorlar dönüyor: önce İNİŞ YAP'a basın");
             return;
         }
@@ -247,6 +257,7 @@ public final class MainActivity extends Activity implements Drone.Listener {
 
     private void end() {
         flying = false;
+        cut = false;
         if (drone != null) drone.close();
         drone = null;
         Core.stop();
@@ -338,6 +349,8 @@ public final class MainActivity extends Activity implements Drone.Listener {
             safeOn = s.getBoolean("safe");
             motors = s.getBoolean("motors");
             ended = s.getString("stage").equals("error");
+            // Cut off in the air: so it stays until a new session hears the Neo.
+            cut = ended ? cut || motors : cut && s.isNull("height");
             boolean ready = s.getBoolean("ready");
             int battery = s.isNull("battery") ? -1 : s.getInt("battery");
             readings.setText(String.format(new Locale("tr"), "Pil %s   Yükseklik %s   Uzaklık %s   Uydu %s",
@@ -364,12 +377,15 @@ public final class MainActivity extends Activity implements Drone.Listener {
             if (!motors && !s.isNull("signal_lost")) way.setText(signalLost(s.getString("signal_lost")));
             String warning = s.isNull("home_warning") ? "" : s.getString("home_warning");
             land.setBackground(shape(motors ? RED : DARK_RED));
+            leave.setText(ended && cut ? "YENİDEN BAĞLAN" : "Bağlantıyı kes");
+            leave.setBackground(shape(ended && cut ? AMBER : GREY));
 
             double silence = s.isNull("silence") ? 0 : s.getDouble("silence");
             String text;
             if (ended) {
                 // The session is over: the last height and battery are old, and only a new one helps.
-                text = Messages.turkish(s.getString("error"));
+                text = cut ? "BAĞLANTI BİTTİ, komut gitmiyor. Neo'ya yaklaşın, YENİDEN BAĞLAN'a basın."
+                        : Messages.turkish(s.getString("error"));
             } else if (wifiLostAt != 0 || silence > 2) {
                 text = String.format(new Locale("tr"),
                         "BAĞLANTI KOPTU (%.0f sn). Komut gitmiyor. Neo'ya yaklaşın; kendisi yeniden bağlanır.",
@@ -455,7 +471,11 @@ public final class MainActivity extends Activity implements Drone.Listener {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (flying) message.setText(motors && !ended ? "Motorlar dönüyor: önce İNİŞ YAP'a basın" : "Çıkmak için \"Bağlantıyı kes\".");
+        if (cut && ended) {
+            end();
+            showStart(true);
+            message.setText("");
+        } else if (flying) message.setText(motors ? "Motorlar dönüyor: önce İNİŞ YAP'a basın" : "Çıkmak için \"Bağlantıyı kes\".");
         else super.onBackPressed();
     }
 
