@@ -11,6 +11,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) · versión 
 - **Linux: Cometa joins the drone’s Wi-Fi by itself**, through NetworkManager. The profile is temporary, only accepts the paired drone and carries nothing but the drone: the default route, DNS, the wired link and a VPN stay as they were. On closing, or if Cometa crashes, the previous network comes back. Tested with simulated radios and a simulated Neo, not with a real drone.
 
 - **Linux: Cometa entra sola en la Wi-Fi del dron**, con NetworkManager. El perfil es temporal, solo acepta el dron emparejado y solo lleva hasta él: la ruta por defecto, el DNS, el cable y una VPN se quedan como estaban. Al cerrar, o si Cometa se cae, vuelve la red anterior. Probado con radios simuladas y un Neo simulado, no con un dron de verdad.
+- **Bluetooth on Mac and Linux: only your Neo.** With several Neos in range Cometa tries none and says so; with one, it leaves other DJI devices alone. `--ble-address` now also finds a drone the system has not seen yet, and nothing else is tried.
+
+- **Bluetooth en Mac y Linux: solo tu Neo.** Con varios Neo cerca, Cometa no prueba con ninguno y lo avisa; con uno, deja en paz los demás aparatos DJI. `--ble-address` encuentra ahora también un dron que el sistema aún no ha visto, y no prueba con ningún otro.
 
 ## [2.3.0] — 2026-12-26
 
