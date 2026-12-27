@@ -9,6 +9,7 @@ mod video;
 
 use cometa_core::ble::{self, BleOptions};
 use cometa_core::driver::DriverSession;
+use cometa_core::drivers::neo::SignalLost;
 use cometa_core::session::{LogSink, Session, SessionConfig, Snapshot};
 use cometa_core::settings::{InputSource, Settings};
 use cometa_core::sticks::{GamepadProvider, GamepadReading};
@@ -157,6 +158,12 @@ pub extern "system" fn Java_io_github_topcu01_cometa_Core_land(_: JNIEnv, _: JCl
     with_flight(|f| f.session.request_land());
 }
 
+/// One request that only reads: what the Neo does by itself when the signal is lost.
+#[no_mangle]
+pub extern "system" fn Java_io_github_topcu01_cometa_Core_askSignalLost(_: JNIEnv, _: JClass) {
+    with_flight(|f| f.session.request_signal_lost());
+}
+
 /// The next picture as HEVC, or null after 100 ms.
 #[no_mangle]
 pub extern "system" fn Java_io_github_topcu01_cometa_Core_picture<'a>(
@@ -218,6 +225,12 @@ fn state(s: &Snapshot) -> String {
         "sats": osd.map(|o| o.sats),
         "distance": s.dist_home_m,
         "speed": s.speed_ms,
+        "signal_lost": match &s.signal_lost {
+            SignalLost::NotAsked => None,
+            SignalLost::Asked => Some("asked".to_string()),
+            SignalLost::NoAnswer => Some("none".to_string()),
+            SignalLost::Answer(b) => Some(format!("answer {b:02X?}")),
+        },
         "home": s.home.is_some_and(|h| h.homepoint_set),
         "pictures": s.video_decoded,
         "silence": s.link_age_s,

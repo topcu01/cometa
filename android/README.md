@@ -33,6 +33,10 @@ The first pairing needs the button of the drone. From then on the app remembers 
 
 What the drone does by itself when it hears nothing has not been tested.
 
+## What the Neo does alone when the signal is lost
+
+Not known. On the ground and in Safe mode the button **Bağlantı kopunca ne yapar?** asks once (`0x03/0x3C`, "RC Lost Action Get" in the public dissectors) and shows the answer as raw bytes, or that none came within three seconds. There is no command in the app that changes it.
+
 ## The record of a flight
 
 From the moment the motors run the app writes one line a second to `Android/data/io.github.topcu01.cometa/files/ucuslar/ucus-NNN.csv` on the phone: charge, current, voltage, metres from the take-off point, height, speed, satellites, sticks and the age of the telemetry. No coordinates, no serial number, and nothing leaves the phone by itself. The Neo telemetry that Cometa reads has no wind.

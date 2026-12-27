@@ -14,6 +14,7 @@ final class Core {
     static native void away(boolean on);
     static native void takeoff();
     static native void land();
+    static native void askSignalLost();
     static native byte[] picture();
     static native void restartVideo();
     static native void painted();
