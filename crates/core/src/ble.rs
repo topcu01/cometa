@@ -255,6 +255,9 @@ pub fn parse_counted_string_reply(payload: &[u8], field_name: &str) -> BleResult
 // ---------------------------------------------------------------------------
 // Escaneo y clasificación de candidatos
 // ---------------------------------------------------------------------------
+const SEVERAL_NEOS: &str =
+    "Hay varios Neo cerca · Apaga los demás o elige el tuyo con --ble-address";
+
 /// Datos de anuncio normalizados (equivalente a device+adv de bleak).
 #[derive(Debug, Clone, Default)]
 pub(crate) struct AdvInfo {
@@ -330,7 +333,32 @@ fn adv_from_properties(id: &str, props: &btleplug::api::PeripheralProperties) ->
     }
 }
 
-async fn scan_neo_async(adapter: &Adapter, timeout: Duration) -> BleResult<Vec<BleCandidate>> {
+/// Which of the drones in range Cometa may talk to. With several Neos and no address there is
+/// no telling whose is whose, so none is tried: the strongest signal may be a neighbour's.
+fn own_candidates(mut candidates: Vec<BleCandidate>) -> BleResult<Vec<BleCandidate>> {
+    match candidates.iter().filter(|c| is_clear_neo(c)).count() {
+        0 => candidates.truncate(3),
+        1 => candidates.retain(is_clear_neo),
+        _ => return Err(SEVERAL_NEOS.into()),
+    }
+    Ok(candidates)
+}
+
+/// The address a pilot gives is the MAC, or the identifier of the system where there is none.
+fn is_address(peripheral: &Peripheral, wanted: &str) -> bool {
+    peripheral.id().to_string().eq_ignore_ascii_case(wanted)
+        || peripheral
+            .address()
+            .to_string()
+            .eq_ignore_ascii_case(wanted)
+}
+
+/// Neos in range, the clearest first. With `wanted` it only waits for that address.
+async fn scan_neo_async(
+    adapter: &Adapter,
+    timeout: Duration,
+    wanted: Option<&str>,
+) -> BleResult<Vec<BleCandidate>> {
     let mut events = adapter.events().await.map_err(|e| e.to_string())?;
     adapter
         .start_scan(ScanFilter::default())
@@ -371,6 +399,12 @@ async fn scan_neo_async(adapter: &Adapter, timeout: Duration) -> BleResult<Vec<B
             let Ok(peripheral) = adapter.peripheral(&id).await else {
                 continue;
             };
+            if let Some(wanted) = wanted {
+                if is_address(&peripheral, wanted) {
+                    break;
+                }
+                continue;
+            }
             let Ok(Some(props)) = peripheral.properties().await else {
                 continue;
             };
@@ -898,13 +932,8 @@ async fn disconnect_peripheral(peripheral: &Peripheral) {
 
 async fn resolve_peripheral(adapter: &Adapter, address: &str) -> BleResult<Peripheral> {
     let peripherals = adapter.peripherals().await.map_err(|e| e.to_string())?;
-    let wanted = address.to_ascii_lowercase();
-    for peripheral in &peripherals {
-        if peripheral.id().to_string().to_ascii_lowercase() == wanted
-            || peripheral.address().to_string().to_ascii_lowercase() == wanted
-        {
-            return Ok(peripheral.clone());
-        }
+    if let Some(peripheral) = peripherals.iter().find(|p| is_address(p, address)) {
+        return Ok(peripheral.clone());
     }
     #[cfg(windows)]
     {
@@ -956,6 +985,13 @@ pub fn pair_and_get_wifi(
             let mut scanning = None;
             let flow = async {
                 let adapter = first_adapter().await?;
+                emit(&on_status, "ble_scan", "Buscando por Bluetooth");
+                scanning = Some(adapter.clone());
+                let candidates =
+                    scan_neo_async(&adapter, opts.scan_timeout, opts.address.as_deref()).await?;
+                scanning = None;
+                // The system only knows the devices it has just heard, so a given address needs
+                // the search too. Nothing else is tried if it does not answer.
                 if let Some(address) = &opts.address {
                     return connect_and_pair(
                         &adapter,
@@ -968,15 +1004,11 @@ pub fn pair_and_get_wifi(
                     .await
                     .map_err(|e| e.msg);
                 }
-                emit(&on_status, "ble_scan", "Buscando por Bluetooth");
-                scanning = Some(adapter.clone());
-                let candidates = scan_neo_async(&adapter, opts.scan_timeout).await?;
-                scanning = None;
                 if candidates.is_empty() {
                     return Err("No se encuentra ningún Neo · Enciéndelo y acércate".to_string());
                 }
                 let mut last_err: Option<String> = None;
-                for chosen in candidates.iter().take(3) {
+                for chosen in &own_candidates(candidates)? {
                     match connect_and_pair(
                         &adapter,
                         &chosen.address,
@@ -1203,6 +1235,31 @@ mod tests {
         let mut no_rssi = adv("FF", "NEO", &[], true);
         no_rssi.rssi = None;
         assert_eq!(candidate_from_adv(&no_rssi).unwrap().rssi, -127);
+    }
+
+    #[test]
+    fn only_one_neo_is_tried_and_several_are_refused() {
+        let list = |advs: &[AdvInfo]| -> Vec<BleCandidate> {
+            let mut found: Vec<_> = advs.iter().filter_map(candidate_from_adv).collect();
+            sort_candidates(&mut found);
+            found
+        };
+        let neo = |address| adv(address, "DJI NEO", &["fff0"], true);
+        let other = |address| adv(address, "", &[], true);
+
+        // A clear Neo: the other DJI devices around are left alone.
+        let one = own_candidates(list(&[other("a"), neo("b"), other("c")])).unwrap();
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0].address, "b");
+
+        // Two: neither, whatever their signal.
+        let two = own_candidates(list(&[neo("a"), other("b"), neo("c")]));
+        assert_eq!(two.unwrap_err(), SEVERAL_NEOS);
+
+        // None with its name: as before, three attempts at most.
+        let unnamed = own_candidates(list(&["a", "b", "c", "d"].map(other))).unwrap();
+        assert_eq!(unnamed.len(), 3);
+        assert!(own_candidates(Vec::new()).unwrap().is_empty());
     }
 
     #[test]

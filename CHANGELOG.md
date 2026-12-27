@@ -2,6 +2,12 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) · versión 2.3.0.
 
+## Unreleased
+
+- **Bluetooth on Mac and Linux: only your Neo.** With several Neos in range Cometa tries none and says so; with one, it leaves other DJI devices alone. `--ble-address` now also finds a drone the system has not seen yet, and nothing else is tried.
+
+- **Bluetooth en Mac y Linux: solo tu Neo.** Con varios Neo cerca, Cometa no prueba con ninguno y lo avisa; con uno, deja en paz los demás aparatos DJI. `--ble-address` encuentra ahora también un dron que el sistema aún no ha visto, y no prueba con ningún otro.
+
 ## [2.3.0] — 2026-12-26
 
 ### A simulator with weight, wind and crashes
