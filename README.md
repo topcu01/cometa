@@ -1,9 +1,9 @@
 > **This is a fork of [Cometa](https://github.com/josete734/cometa) by José Castillo, with Linux and Android versions by Murat Topçu.**
-> Linux: works in the simulator and with a simulated drone, not yet flown. [How to build it](CONTRIBUTING.md#set-up-and-check-a-change). Android: in progress.
+> Linux: works in the simulator and with a simulated drone, not yet flown. [How to build it](CONTRIBUTING.md#set-up-and-check-a-change). Android: a first app runs in the emulator with a simulated drone, not yet on a phone. [About it](android/README.md).
 > Cometa itself, its Windows and Mac downloads and its manual are José's work: thank you. Same licence, GPL-3.0. What we change here is offered to the original project.
 >
 > **Bu depo, José Castillo'nun [Cometa](https://github.com/josete734/cometa) projesinin çatalıdır; Linux ve Android sürümlerini Murat Topçu geliştiriyor.**
-> Linux: simülatörde ve sahte dronla çalışıyor, henüz uçurulmadı. [Nasıl derlenir](CONTRIBUTING.md#set-up-and-check-a-change). Android: hazırlanıyor.
+> Linux: simülatörde ve sahte dronla çalışıyor, henüz uçurulmadı. [Nasıl derlenir](CONTRIBUTING.md#set-up-and-check-a-change). Android: ilk uygulama öykünücüde sahte dronla çalışıyor, henüz telefonda denenmedi. [Ayrıntı](android/README.md).
 > Cometa'nın kendisi, Windows ve Mac indirmeleri ve kılavuzu José'nin emeğidir: teşekkürler. Lisans aynı, GPL-3.0. Buradaki değişiklikleri özgün projeye de öneriyoruz.
 
 <div align="center">
