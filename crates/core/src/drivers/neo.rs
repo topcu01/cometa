@@ -3000,9 +3000,11 @@ impl Engine {
         let tx = &mut self.st.control_tx;
         tx.attempts += 1;
         tx.attempted_at = Some(Instant::now());
-        let seq = if chans == NEUTRAL_STICKS || self.st.landing_active {
+        let seq = if self.st.landing_active {
             // Do not change the existing landing/failsafe protocol.
             self.link.send(&frame, false)
+        } else if chans == NEUTRAL_STICKS {
+            self.link.send_neutral(&frame)
         } else {
             // A delayed retry must never replay a previous pilot direction.
             self.link
@@ -5028,6 +5030,7 @@ mod safety_tests {
         assert!(tx.keyboard_active && tx.await_release);
         assert!(tx.attempted_at >= tx.sent_at && tx.sent_at.is_some());
         assert_eq!(tx.progress_at, None);
+        receive_stick(&drone, NEUTRAL_STICKS); // past the full window, instead of the push
         let end = eng.link.seq;
         let mut stat = crate::swudp::udp_header(34, eng.link.session, 8, T_STAT).to_vec();
         stat.resize(34, 0);

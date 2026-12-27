@@ -2,6 +2,12 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) · versión 2.3.0.
 
+## Unreleased
+
+- **Neo: centred sticks when it stops answering.** If the drone goes silent while you push a stick, Cometa now sends it centred sticks once more. Until now the push could be the last order it got. It cannot help when the drone does not hear Cometa either, or when Cometa is killed. Tried with a simulated Neo, not a real one.
+
+- **Neo: palancas centradas cuando deja de contestar.** Si el dron se calla mientras empujas una palanca, Cometa le manda ahora una vez más las palancas centradas. Hasta ahora, lo último que recibía podía ser la palanca empujada. No sirve si el dron tampoco oye a Cometa ni si Cometa se cierra de golpe. Probado con un Neo simulado, no con uno de verdad.
+
 ## [2.3.0] — 2026-12-26
 
 ### A simulator with weight, wind and crashes
