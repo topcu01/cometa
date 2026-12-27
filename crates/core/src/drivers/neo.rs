@@ -568,7 +568,12 @@ pub struct SessionConfig {
     pub link_probe: Option<LinkProbe>,
     pub settings: Settings,
     pub log: Arc<LogSink>,
+    /// Decoder of the system, for builds without FFmpeg. None: the one Cometa was built with.
+    pub decoder: Option<DecoderMaker>,
 }
+
+pub type DecoderMaker =
+    Arc<dyn Fn(Arc<crate::video::VideoStats>) -> Box<dyn Decoder> + Send + Sync>;
 
 impl SessionConfig {
     pub fn new(log: Arc<LogSink>, gamepad: Arc<dyn GamepadProvider>) -> Self {
@@ -584,6 +589,7 @@ impl SessionConfig {
             link_probe: None,
             settings: Settings::default(),
             log,
+            decoder: None,
         }
     }
 }
@@ -802,8 +808,12 @@ impl Session {
             csv_request: None,
             capture_request: None,
         };
+        let decoder = cfg.decoder.clone();
         let worker = Arc::new(VideoWorker::new(
-            |stats| -> Box<dyn Decoder> {
+            move |stats| -> Box<dyn Decoder> {
+                if let Some(decoder) = &decoder {
+                    return decoder(stats);
+                }
                 #[cfg(feature = "ffmpeg")]
                 {
                     Box::new(crate::decode::HevcDecoder::new(stats))

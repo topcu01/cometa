@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/cometa"]
+members = ["crates/core", "crates/cometa", "crates/android"]
 
 [workspace.package]
 version = "2.3.0"

@@ -1,0 +1,292 @@
+//! What the Android app calls. One flight at a time; the app paints and asks, the core flies.
+//!
+//! The sticks of the screen go in as the core's keyboard: if the app stops refreshing them
+//! (a call, a frozen screen), the core centres them after 250 ms and takes no more until
+//! they have been released.
+
+mod video;
+
+use cometa_core::ble::{self, BleOptions};
+use cometa_core::driver::DriverSession;
+use cometa_core::session::{LogSink, Session, SessionConfig, Snapshot};
+use cometa_core::settings::{InputSource, Settings};
+use cometa_core::sticks::{GamepadProvider, GamepadReading};
+use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
+use jni::sys::{jboolean, jfloat, jint, jstring};
+use jni::JNIEnv;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+struct Flight {
+    session: Session,
+    pictures: Arc<video::Queue>,
+}
+
+static FLIGHT: Mutex<Option<Flight>> = Mutex::new(None);
+static NOTIFY: Mutex<Option<tokio::sync::mpsc::Sender<Vec<u8>>>> = Mutex::new(None);
+static CANCEL: AtomicBool = AtomicBool::new(false);
+
+struct NoGamepad;
+
+impl GamepadProvider for NoGamepad {
+    fn read_full(&self) -> Option<GamepadReading> {
+        None
+    }
+    fn rumble(&self, _: f64, _: u32) {}
+}
+
+fn with_flight<T>(f: impl FnOnce(&Flight) -> T) -> Option<T> {
+    cometa_core::sync::lock(&FLIGHT).as_ref().map(f)
+}
+
+fn text(env: &mut JNIEnv, s: &JString) -> String {
+    env.get_string(s).map(Into::into).unwrap_or_default()
+}
+
+fn java_text(env: &mut JNIEnv, s: &str) -> jstring {
+    env.new_string(s)
+        .map_or(std::ptr::null_mut(), |s| s.into_raw())
+}
+
+/// First of all: where the app may write.
+#[no_mangle]
+pub extern "system" fn Java_io_github_topcu01_cometa_Core_home(
+    mut env: JNIEnv,
+    _: JClass,
+    dir: JString,
+) {
+    let dir = text(&mut env, &dir);
+    std::env::set_var("COMETA_HOME", &dir);
+    std::env::set_var("HOME", dir);
+}
+
+/// Every flight starts in Safe mode.
+#[no_mangle]
+pub extern "system" fn Java_io_github_topcu01_cometa_Core_start(
+    mut env: JNIEnv,
+    _: JClass,
+    ip: JString,
+    port: jint,
+) {
+    stop();
+    let log = Arc::new(LogSink::new(&cometa_core::cred::config_dir()));
+    let pictures = Arc::new(video::Queue::default());
+    let queue = pictures.clone();
+    let mut session = Session::new(SessionConfig {
+        ip: text(&mut env, &ip),
+        port: port as u16,
+        dry: true,
+        method: "wifi".into(),
+        settings: Settings {
+            input_source: InputSource::Keyboard,
+            ..Settings::default()
+        },
+        decoder: Some(Arc::new(move |stats| {
+            Box::new(video::Forward::new(queue.clone(), stats))
+        })),
+        ..SessionConfig::new(log, Arc::new(NoGamepad))
+    });
+    session.start();
+    *cometa_core::sync::lock(&FLIGHT) = Some(Flight { session, pictures });
+}
+
+fn stop() {
+    let flight = cometa_core::sync::lock(&FLIGHT).take();
+    if let Some(mut flight) = flight {
+        flight.session.stop();
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_topcu01_cometa_Core_stop(_: JNIEnv, _: JClass) {
+    stop();
+}
+
+/// Left stick (turn, height), right stick (sideways, forward), from -1 to 1.
+#[no_mangle]
+pub extern "system" fn Java_io_github_topcu01_cometa_Core_sticks(
+    _: JNIEnv,
+    _: JClass,
+    lx: jfloat,
+    ly: jfloat,
+    rx: jfloat,
+    ry: jfloat,
+    held: jboolean,
+) {
+    let axes = [lx, ly, rx, ry, 0.].map(|v| f64::from(v).clamp(-1., 1.));
+    with_flight(|f| f.session.shared().keyboard.set_input(axes, held != 0));
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_topcu01_cometa_Core_safe(_: JNIEnv, _: JClass, on: jboolean) {
+    with_flight(|f| f.session.set_dry(on != 0));
+}
+
+/// A dialog is open or the app is not in front: no order to take off survives it.
+#[no_mangle]
+pub extern "system" fn Java_io_github_topcu01_cometa_Core_away(_: JNIEnv, _: JClass, on: jboolean) {
+    with_flight(|f| {
+        if on != 0 {
+            f.session.shared().keyboard.arm_release();
+        }
+        f.session.set_ui_modal(on != 0);
+    });
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_topcu01_cometa_Core_takeoff(_: JNIEnv, _: JClass) {
+    with_flight(|f| f.session.request_confirmed_neo_takeoff(true, false));
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_topcu01_cometa_Core_land(_: JNIEnv, _: JClass) {
+    with_flight(|f| f.session.request_land());
+}
+
+/// The next picture as HEVC, or null after 100 ms.
+#[no_mangle]
+pub extern "system" fn Java_io_github_topcu01_cometa_Core_picture<'a>(
+    env: JNIEnv<'a>,
+    _: JClass<'a>,
+) -> JByteArray<'a> {
+    let pictures = with_flight(|f| f.pictures.clone());
+    let next = match pictures {
+        Some(p) => p.next(Duration::from_millis(100)),
+        None => {
+            std::thread::sleep(Duration::from_millis(100));
+            None
+        }
+    };
+    next.and_then(|p| env.byte_array_from_slice(&p).ok())
+        .unwrap_or_else(|| JObject::null().into())
+}
+
+/// The screen has a new decoder, which knows nothing of the pictures before.
+#[no_mangle]
+pub extern "system" fn Java_io_github_topcu01_cometa_Core_restartVideo(_: JNIEnv, _: JClass) {
+    with_flight(|f| f.pictures.restart());
+}
+
+/// The phone has painted one.
+#[no_mangle]
+pub extern "system" fn Java_io_github_topcu01_cometa_Core_painted(_: JNIEnv, _: JClass) {
+    with_flight(|f| {
+        let shared = f.session.shared();
+        shared
+            .worker
+            .stats
+            .frames_decoded
+            .fetch_add(1, Ordering::Relaxed)
+    });
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_topcu01_cometa_Core_state(env: JNIEnv, _: JClass) -> jstring {
+    let mut env = env;
+    let state = with_flight(|f| state(&f.session.snapshot())).unwrap_or_default();
+    java_text(&mut env, &state)
+}
+
+fn state(s: &Snapshot) -> String {
+    let osd = s.osd.as_ref();
+    serde_json::json!({
+        "stage": s.stage.as_str(),
+        "status": s.status_text,
+        "error": s.error,
+        "refusal": s.takeoff_refusal,
+        "safe": s.dry,
+        "ready": s.control_ready(),
+        "waiting_release": s.awaiting_neutral,
+        "landing": s.landing_active,
+        "motors": s.motors_running(),
+        "battery": s.battery_percent(),
+        "height": osd.map(|o| o.height_m),
+        "sats": osd.map(|o| o.sats),
+        "distance": s.dist_home_m,
+        "speed": s.speed_ms,
+        "home": s.home.is_some_and(|h| h.homepoint_set),
+        "pictures": s.video_decoded,
+        "silence": s.link_age_s,
+        "sticks": s.last_sticks,
+    })
+    .to_string()
+}
+
+/// Something came from fff4.
+#[no_mangle]
+pub extern "system" fn Java_io_github_topcu01_cometa_Core_notified(
+    env: JNIEnv,
+    _: JClass,
+    data: JByteArray,
+) {
+    if let (Ok(data), Some(tx)) = (
+        env.convert_byte_array(&data),
+        cometa_core::sync::lock(&NOTIFY).as_ref(),
+    ) {
+        let _ = tx.try_send(data);
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_topcu01_cometa_Core_cancelPairing(_: JNIEnv, _: JClass) {
+    CANCEL.store(true, Ordering::SeqCst);
+}
+
+/// Pairs over the link that `link` holds open: `boolean write(byte[])` and `void stage(String)`.
+/// Returns the drone's Wi-Fi, or `{"error": …}`.
+#[no_mangle]
+pub extern "system" fn Java_io_github_topcu01_cometa_Core_pair(
+    mut env: JNIEnv,
+    _: JClass,
+    link: JObject,
+    max: jint,
+) -> jstring {
+    CANCEL.store(false, Ordering::SeqCst);
+    let (tx, rx) = tokio::sync::mpsc::channel(256);
+    *cometa_core::sync::lock(&NOTIFY) = Some(tx);
+    let result = (|| {
+        let vm = Arc::new(env.get_java_vm().map_err(|e| e.to_string())?);
+        let link = env.new_global_ref(link).map_err(|e| e.to_string())?;
+        let write = {
+            let (vm, link) = (vm.clone(), link.clone());
+            move |data: &[u8]| {
+                let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
+                let data = env.byte_array_from_slice(data).map_err(|e| e.to_string())?;
+                let sent = env
+                    .call_method(&link, "write", "([B)Z", &[JValue::Object(&data)])
+                    .and_then(|v| v.z())
+                    .map_err(|e| e.to_string())?;
+                let _ = env.delete_local_ref(data);
+                sent.then_some(()).ok_or("fff5 write failed".to_string())
+            }
+        };
+        let status: ble::StatusFn = Arc::new(move |stage: &str, _: &str| {
+            if let Ok(mut env) = vm.attach_current_thread() {
+                if let Ok(stage) = env.new_string(stage) {
+                    let _ = env.call_method(
+                        &link,
+                        "stage",
+                        "(Ljava/lang/String;)V",
+                        &[JValue::Object(&stage)],
+                    );
+                }
+            }
+        });
+        let opts = BleOptions::default();
+        ble::pair_over_link(
+            write,
+            max.max(20) as usize,
+            rx,
+            &opts,
+            Some(status),
+            &CANCEL,
+        )
+    })();
+    *cometa_core::sync::lock(&NOTIFY) = None;
+    let answer = match result {
+        Ok(c) => serde_json::json!({"ssid": c.ssid, "passphrase": c.passphrase, "mac": c.mac}),
+        Err(e) => serde_json::json!({ "error": e }),
+    };
+    java_text(&mut env, &answer.to_string())
+}

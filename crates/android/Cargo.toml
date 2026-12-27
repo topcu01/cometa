@@ -1,0 +1,17 @@
+[package]
+name = "cometa-android"
+description = "The flight core of Cometa as a library for the Android app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Without FFmpeg: the phone decodes the video.
+cometa-core = { path = "../core", default-features = false }
+jni = "0.21"
+serde_json.workspace = true
+tokio.workspace = true

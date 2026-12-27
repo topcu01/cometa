@@ -15,6 +15,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) · versión 
 
 - **Bluetooth en Mac y Linux: solo tu Neo.** Con varios Neo cerca, Cometa no prueba con ninguno y lo avisa; con uno, deja en paz los demás aparatos DJI. `--ble-address` encuentra ahora también un dron que el sistema aún no ha visto, y no prueba con ningún otro.
 
+- **Android: a first app for the Neo**, with the flight core of Cometa: video, battery, height, two sticks, Safe mode and a large button to land. In Turkish, tried only in an emulator with a simulated drone. [How to build it](android/README.md).
+
+- **Android: una primera app para el Neo**, con el núcleo de vuelo de Cometa: vídeo, batería, altura, dos palancas, seguro y un botón grande para aterrizar. En turco, probada solo en un emulador con un dron simulado. [Cómo compilarla](android/README.md).
+
 ## [2.3.0] — 2026-12-26
 
 ### A simulator with weight, wind and crashes

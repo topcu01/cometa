@@ -947,6 +947,58 @@ async fn resolve_peripheral(adapter: &Adapter, address: &str) -> BleResult<Perip
     Err(format!("device not found: {address}"))
 }
 
+/// A link that the app holds with the Bluetooth of the system (Android).
+struct FnWriter<F> {
+    write: F,
+    max: usize,
+}
+
+impl<F: FnMut(&[u8]) -> BleResult<()> + Send> BleWriter for FnWriter<F> {
+    fn max_write_without_response_size(&self) -> usize {
+        self.max
+    }
+
+    fn write_without_response<'a>(
+        &'a mut self,
+        data: &'a [u8],
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = BleResult<()>> + Send + 'a>> {
+        let out = (self.write)(data);
+        Box::pin(std::future::ready(out))
+    }
+}
+
+/// Pairs over a link already open and subscribed to fff4. `write` goes to fff5 without
+/// response, `max` bytes at most; the caller chooses the drone and closes the link.
+pub fn pair_over_link(
+    write: impl FnMut(&[u8]) -> Result<(), String> + Send,
+    max: usize,
+    notifications: mpsc::Receiver<Vec<u8>>,
+    opts: &BleOptions,
+    on_status: Option<StatusFn>,
+    cancel: &AtomicBool,
+) -> Result<WifiCredentials, String> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| format!("tokio runtime unavailable: {e}"))?;
+    let (ident, warning) = cred::load_or_create_ble_identity_checked(opts.identity_file.as_deref());
+    let writer = FnWriter { write, max };
+    let mut ex = BleExchange::with_notifications(writer, Duration::from_secs(4), notifications);
+    let creds = runtime.block_on(async {
+        let mut flow = Box::pin(pair_with_token_fallback(&mut ex, &ident, opts, &on_status));
+        loop {
+            if cancel.load(Ordering::SeqCst) {
+                return Err("Emparejamiento cancelado".to_string());
+            }
+            if let Ok(out) = tokio::time::timeout(Duration::from_millis(50), flow.as_mut()).await {
+                return out.map_err(|e| e.msg);
+            }
+        }
+    })?;
+    emit_save_warnings(&on_status, true, &warning);
+    Ok(creds)
+}
+
 /// Descubre, empareja (con guía de botón si hace falta) y lee las credenciales Wi-Fi.
 /// Se comprueba la cancelación cada 50 ms y se cierra únicamente el enlace de este intento.
 pub fn pair_and_get_wifi(

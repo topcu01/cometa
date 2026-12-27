@@ -740,6 +740,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "cometa-android"
+version = "2.3.0"
+dependencies = [
+ "cometa-core",
+ "jni 0.21.1",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "cometa-core"
 version = "2.3.0"
 dependencies = [
