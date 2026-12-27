@@ -54,6 +54,9 @@ final class Drone {
     private static final UUID SERVICE = shortId(0xFFF0), NOTIFY = shortId(0xFFF4), WRITE = shortId(0xFFF5),
             CONFIG = shortId(0x2902);
 
+    /** Where Android itself shows one bar. Not yet measured with a Neo. */
+    private static final int WEAK_DBM = -80;
+
     private final Context context;
     private final SharedPreferences saved;
     private final ConnectivityManager networks;
@@ -292,6 +295,12 @@ final class Drone {
                 networks.bindProcessToNetwork(network);
                 everJoined = true;
                 listener.joined();
+            }
+
+            @Override
+            public void onCapabilitiesChanged(Network network, NetworkCapabilities now) {
+                int dbm = now.getSignalStrength();
+                Core.weakSignal(dbm != NetworkCapabilities.SIGNAL_STRENGTH_UNSPECIFIED && dbm < WEAK_DBM);
             }
 
             @Override

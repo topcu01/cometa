@@ -31,6 +31,13 @@ final class Messages {
         {"No hay nada que aterrizar", "İndirilecek bir şey yok, motorlar duruyor"},
         {"Descenso cancelado", "İniş iptal edildi: sol çubuğu yukarı ittiniz"},
         {"Descenso sin terminar", "İniş bitmedi, motorlar dönüyor: sol çubukla indirin"},
+        {"Vuelve a casa · Batería", "Eve dönüyor: pil ancak dönüşe yetiyor"},
+        {"Vuelve a casa · Demasiado", "Eve dönüyor: çok uzaklaştı"},
+        {"Vuelve a casa · Señal", "Eve dönüyor: bağlantı zayıf"},
+        {"Vuelta a casa cancelada", "Eve dönüş durduruldu, kumanda sizde"},
+        {"El Neo no ha empezado a volver", "Neo eve dönüşü başlatmadı: siz getirin"},
+        {"No puede volver a casa · Quita", "Eve dönemez: çubukları bir an bırakıp yeniden deneyin"},
+        {"No puede volver a casa", "Eve dönemez: Neo kalkış noktasını kaydetmedi"},
         {"El dron ha rechazado el despegue", "Neo kalkışı reddetti"},
     };
     private static final Pattern BATTERY = Pattern.compile("^Batería al (\\d+) %.*?(\\d+) %$");

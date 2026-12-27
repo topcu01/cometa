@@ -26,6 +26,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) · versión 
 
 - **Neo: palancas centradas cuando deja de contestar.** Si el dron se calla mientras empujas una palanca, Cometa le manda ahora una vez más las palancas centradas. Hasta ahora, lo último que recibía podía ser la palanca empujada. No sirve si el dron tampoco oye a Cometa ni si Cometa se cierra de golpe. Probado con un Neo simulado, no con uno de verdad.
 
+- **Neo: it comes home in time.** Cometa works out from the distance, the height and the battery when it has to turn back so that 10 % is left after landing at home. It warns, counts down ten seconds and goes. It also turns back when it is 40 m away or the link gets weak. Letting go of the sticks and pushing them again takes over. Without GPS or a home point it lands where it is at the fixed limit, as before. Tried in the simulator and with a simulated Neo, not with a real one.
+
+- **Neo: vuelve a casa a tiempo.** Cometa calcula con la distancia, la altura y la batería cuándo tiene que dar la vuelta para que quede un 10 % al aterrizar en casa. Avisa, cuenta diez segundos y vuelve. También vuelve si está a 40 m o si el enlace se debilita. Suelta las palancas y vuelve a empujarlas para tomar el control. Sin GPS o sin punto de casa aterriza donde está al llegar al límite fijo, como antes. Probado en el simulador y con un Neo simulado, no con uno de verdad.
+
 ## [2.3.0] — 2026-12-26
 
 ### A simulator with weight, wind and crashes

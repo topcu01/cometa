@@ -36,12 +36,13 @@ public final class MainActivity extends Activity implements Drone.Listener {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private Stick left, right;
-    private TextView readings, message;
+    private TextView readings, way, message;
     private Button safe, land, takeoff, connect, forget, leave;
     private View start;
     private Drone drone;
-    private boolean flying, front, safeOn = true, motors;
-    private long wifiLostAt, takeoffAt;
+    private boolean flying, front, safeOn = true, motors, homeKnown, returning;
+    private long wifiLostAt, takeoffAt, noticeUntil;
+    private String notice = "";
     private int ticks;
 
     @Override
@@ -95,9 +96,11 @@ public final class MainActivity extends Activity implements Drone.Listener {
         top.setBackgroundColor(0x99000000);
         top.setPadding(dp(16), dp(6), dp(16), dp(6));
         readings = label(20);
+        way = label(14);
         message = label(16);
         message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         top.addView(readings);
+        top.addView(way);
         top.addView(message);
         root.addView(top, at(-1, -2, Gravity.TOP, 0));
 
@@ -133,8 +136,10 @@ public final class MainActivity extends Activity implements Drone.Listener {
         panel.addView(title, row(-2));
         panel.addView(note, row(-2));
         panel.addView(connect, row(72));
+        Button rules = button("Eve dönüş ayarları", 14, GREY, v -> new HomeRules(this).ask());
         panel.addView(forget, row(48));
-        for (View v : new View[] {connect, forget}) {
+        panel.addView(rules, row(48));
+        for (View v : new View[] {connect, forget, rules}) {
             ((LinearLayout.LayoutParams) v.getLayoutParams()).width = dp(320);
         }
         start = panel;
@@ -202,6 +207,7 @@ public final class MainActivity extends Activity implements Drone.Listener {
 
     private void fly(String ip, int port) {
         Core.start(ip, port);
+        new HomeRules(this).tell();
         Core.away(!front);
         flying = true;
         safeOn = true;
@@ -231,6 +237,7 @@ public final class MainActivity extends Activity implements Drone.Listener {
         start.setVisibility(on ? View.VISIBLE : View.GONE);
         leave.setVisibility(on ? View.GONE : View.VISIBLE);
         readings.setVisibility(on ? View.GONE : View.VISIBLE);
+        way.setVisibility(on ? View.GONE : View.VISIBLE);
         connect.setEnabled(true);
         forget.setEnabled(true);
         forget.setVisibility(Drone.known(this) ? View.VISIBLE : View.GONE);
@@ -245,9 +252,32 @@ public final class MainActivity extends Activity implements Drone.Listener {
         Core.safe(!safeOn);
     }
 
+    /** What the pilot has just asked for and cannot be. */
+    private void notice(String text) {
+        notice = text;
+        noticeUntil = System.currentTimeMillis() + 5000;
+    }
+
+    /** One button, one place: take off on the ground, home in the air, and stop on the way there. */
+    private void held() {
+        if (!motors) {
+            if (!safeOn) Core.takeoff();
+        } else if (safeOn) {
+            notice("Eve dönemez: Güvenli kip açık. Önce kapatın.");
+        } else if (!homeKnown) {
+            notice("Eve dönemez: Neo kalkış noktasını kaydetmedi (GPS yok). Siz getirin ya da İNDİR.");
+        } else {
+            Core.goHome();
+        }
+    }
+
     private boolean holdTakeoff(View v, MotionEvent e) {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                if (returning) {
+                    Core.stopHome();
+                    break;
+                }
                 takeoffAt = System.currentTimeMillis();
                 v.setPressed(true);
                 break;
@@ -271,7 +301,7 @@ public final class MainActivity extends Activity implements Drone.Listener {
                 Core.sticks(left.x, left.y, right.x, right.y, left.held || right.held);
                 if (takeoffAt != 0 && System.currentTimeMillis() - takeoffAt >= HOLD_MS) {
                     takeoffAt = 0;
-                    Core.takeoff();
+                    held();
                 }
             }
             if (++ticks % 5 == 0) show(Core.state());
@@ -293,11 +323,19 @@ public final class MainActivity extends Activity implements Drone.Listener {
             safe.setText(safeOn ? "GÜVENLİ KİP AÇIK" : "ÇUBUKLAR ÇALIŞIYOR");
             safe.setBackground(shape(safeOn ? GREEN : AMBER));
             for (View v : new View[] {left, right, takeoff}) {
-                v.setEnabled(!safeOn);
+                v.setEnabled(!safeOn || v == takeoff && motors);
                 v.setAlpha(safeOn ? 0.45f : 1);
             }
-            // Invisible, not gone: no button may move under the thumb.
-            takeoff.setVisibility(motors ? View.INVISIBLE : View.VISIBLE);
+            homeKnown = s.getBoolean("home");
+            boolean going = s.getBoolean("going_home"), counting = !s.isNull("home_countdown");
+            returning = motors && (going || counting);
+            takeoff.setText(returning ? "DÖNÜŞÜ DURDUR" : motors ? "EVE DÖN (basılı tut)" : "KALK (basılı tut)");
+            takeoff.setBackground(shape(returning ? AMBER : GREY));
+            way.setText(s.isNull("turn_at") ? (motors ? "Eve dönüş hesaplanamıyor (GPS ya da pil verisi yok)" : "")
+                    : String.format(new Locale("tr"), "Eve dönüş: pil %%%d olunca, yaklaşık %d dk %02d sn sonra",
+                            (int) Math.ceil(s.getDouble("turn_at")), (int) s.getDouble("turn_in") / 60,
+                            (int) s.getDouble("turn_in") % 60));
+            String warning = s.isNull("home_warning") ? "" : s.getString("home_warning");
             land.setBackground(shape(motors ? RED : DARK_RED));
 
             double silence = s.isNull("silence") ? 0 : s.getDouble("silence");
@@ -308,8 +346,22 @@ public final class MainActivity extends Activity implements Drone.Listener {
                         silence);
             } else if (s.getBoolean("landing")) {
                 text = "İNİYOR. İptal için sol çubuğu yukarı itin.";
+            } else if (counting) {
+                text = String.format(new Locale("tr"),
+                        "PİL AZALDI: %.0f sn sonra eve dönüyor. İstemiyorsanız DÖNÜŞÜ DURDUR.",
+                        s.getDouble("home_countdown"));
+            } else if (going) {
+                boolean climbs = !s.isNull("distance") && s.getDouble("distance") > 20;
+                text = "EVE DÖNÜYOR" + (climbs ? ", önce yükselebilir" : "")
+                        + ". Engelleri görmez! Kumandayı almak için çubukları bırakıp yeniden itin.";
+            } else if (System.currentTimeMillis() < noticeUntil) {
+                text = notice;
+            } else if (warning.equals("Distance")) {
+                text = "UZAKLAŞTI. Biraz daha giderse kendisi eve döner.";
+            } else if (warning.equals("Battery") && battery > 20) {
+                text = "Pil eve dönüş sınırına yaklaştı. Geri getirin.";
             } else if (battery >= 0 && battery <= 20 && motors) {
-                text = "PİL AZ (%" + battery + "). Hemen indirin.";
+                text = "PİL AZ (%" + battery + "). Geri getirip indirin.";
             } else if (!s.getString("refusal").isEmpty()) {
                 text = Messages.turkish(s.getString("refusal"));
             } else if (!safeOn && s.getBoolean("waiting_release")) {

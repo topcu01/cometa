@@ -8,6 +8,7 @@ mod video;
 
 use cometa_core::ble::{self, BleOptions};
 use cometa_core::driver::DriverSession;
+use cometa_core::homeward::Rules;
 use cometa_core::session::{LogSink, Session, SessionConfig, Snapshot};
 use cometa_core::settings::{InputSource, Settings};
 use cometa_core::sticks::{GamepadProvider, GamepadReading};
@@ -144,6 +145,45 @@ pub extern "system" fn Java_io_github_topcu01_cometa_Core_land(_: JNIEnv, _: JCl
     with_flight(|f| f.session.request_land());
 }
 
+#[no_mangle]
+pub extern "system" fn Java_io_github_topcu01_cometa_Core_goHome(_: JNIEnv, _: JClass) {
+    with_flight(|f| f.session.request_go_home());
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_topcu01_cometa_Core_stopHome(_: JNIEnv, _: JClass) {
+    with_flight(|f| f.session.request_stop_home());
+}
+
+/// When it turns back by itself. Numbers out of range are brought into it.
+#[no_mangle]
+pub extern "system" fn Java_io_github_topcu01_cometa_Core_homeRules(
+    _: JNIEnv,
+    _: JClass,
+    auto: jboolean,
+    reserve_pct: jfloat,
+    factor: jfloat,
+    metres: jfloat,
+) {
+    let within = |key, value: jfloat| cometa_core::settings::within(key, value.into());
+    let rules = Rules {
+        auto: auto != 0,
+        reserve_pct: within("home_reserve_pct", reserve_pct),
+        factor: within("home_factor", factor),
+        max_distance_m: within("home_dist_m", metres),
+    };
+    with_flight(|f| f.session.set_home_rules(rules));
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_topcu01_cometa_Core_weakSignal(
+    _: JNIEnv,
+    _: JClass,
+    weak: jboolean,
+) {
+    with_flight(|f| f.session.set_weak_signal(weak != 0));
+}
+
 /// The next picture as HEVC, or null after 100 ms.
 #[no_mangle]
 pub extern "system" fn Java_io_github_topcu01_cometa_Core_picture<'a>(
@@ -205,6 +245,11 @@ fn state(s: &Snapshot) -> String {
         "sats": osd.map(|o| o.sats),
         "distance": s.dist_home_m,
         "speed": s.speed_ms,
+        "going_home": s.way_home.going,
+        "home_countdown": s.way_home.countdown_s,
+        "home_warning": s.way_home.warning,
+        "turn_at": s.way_home.plan.map(|p| p.turn_at_pct),
+        "turn_in": s.way_home.plan.map(|p| p.left_s),
         "home": s.home.is_some_and(|h| h.homepoint_set),
         "pictures": s.video_decoded,
         "silence": s.link_age_s,

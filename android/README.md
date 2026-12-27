@@ -32,3 +32,11 @@ The first pairing needs the button of the drone. From then on the app remembers 
 | Another app in front | Sticks centred within 250 ms, the link stays; they answer again once released |
 
 What the drone does by itself when it hears nothing has not been tested.
+
+## Coming home
+
+In the air the take-off button becomes **EVE DÖN** (hold), and **DÖNÜŞÜ DURDUR** (tap) on the way. It asks the Neo for its own return to home; the app does not steer it. It is refused in Safe mode and without a home point.
+
+By itself it turns back when the charge is just enough to land at home with 10 % left (with a ten-second countdown), when it is more than 40 m away, or when the signal stays weak for three seconds. The three numbers are under **Eve dönüş ayarları**. The 12 % limit still lands it on the spot, except on a return that the charge carries. If the Neo does not say within four seconds that it is flying home, the pilot is told and keeps the sticks.
+
+Tried with a simulated Neo only. Not known yet: whether a real Neo accepts this from a phone (DJI does not offer it there), whether it goes on while the app keeps sending centred sticks, and whether -80 dBm is the right limit for a weak signal. Farther than 20 m away a Neo climbs to its return height first (30 m unless changed), and it does not see obstacles.

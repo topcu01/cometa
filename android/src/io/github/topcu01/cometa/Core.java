@@ -14,6 +14,10 @@ final class Core {
     static native void away(boolean on);
     static native void takeoff();
     static native void land();
+    static native void goHome();
+    static native void stopHome();
+    static native void homeRules(boolean auto, float reservePct, float factor, float metres);
+    static native void weakSignal(boolean weak);
     static native byte[] picture();
     static native void restartVideo();
     static native void painted();

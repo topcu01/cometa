@@ -41,7 +41,8 @@ pub const LIMITS: [(&str, [f64; 3]); 15] = [
     ("ui_zoom", [1.0, 2.0, 0.1]),
 ];
 
-fn within(key: &str, value: f64) -> f64 {
+/// A number of [`LIMITS`], brought into its range.
+pub fn within(key: &str, value: f64) -> f64 {
     let (_, [lo, hi, _]) = LIMITS
         .iter()
         .find(|(name, _)| *name == key)
