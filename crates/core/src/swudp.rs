@@ -194,6 +194,10 @@ pub struct Link {
     pub tx_bytes: u64,
     pub rx_bytes: u64,
     pub dropped_tx: u64,
+    /// The last stick sample that left was not neutral.
+    pushed: bool,
+    /// The neutral sent past a full window, and how many times it may still be repeated.
+    centred: Option<(u16, u8)>,
     pub retransmits: u64,
     pub(crate) neutral_retries: u64,
     pub hellos: u64,
@@ -223,6 +227,9 @@ pub struct Link {
     pub capture_error: String,
     local_addr: SocketAddr,
 }
+
+/// Half a second of stick samples.
+const NEUTRAL_REPEATS: u8 = 10;
 
 impl Link {
     pub const WINDOW: u16 = 48;
@@ -263,6 +270,8 @@ impl Link {
             tx_bytes: 0,
             rx_bytes: 0,
             dropped_tx: 0,
+            pushed: false,
+            centred: None,
             retransmits: 0,
             neutral_retries: 0,
             hellos: 0,
@@ -388,6 +397,8 @@ impl Link {
         self.send_start = self.seed;
         self.drone_next = self.seed;
         self.sent.clear();
+        self.pushed = false;
+        self.centred = None;
         self.rx_queue.clear();
         self.rx_window = None;
         self.ack_video = 0;
@@ -602,7 +613,52 @@ impl Link {
 
     /// Una muestra de sticks atrasada se sustituye por neutro.
     pub(crate) fn send_sample(&mut self, duml: &[u8], neutral: &[u8]) -> Option<u16> {
-        self.send_with_retry(duml, false, Retry::NeutralSticks(neutral))
+        let sent = self.send_with_retry(duml, false, Retry::NeutralSticks(neutral));
+        if sent.is_some() {
+            self.pushed = true;
+            self.centred = None;
+        } else {
+            self.centre(neutral);
+        }
+        sent
+    }
+
+    /// Neutral sticks. When the drone stops answering the window fills up in some 150 ms, and
+    /// the last it heard would be a stick held to one side. After such a sample one neutral may
+    /// go past the window, and it is repeated in case the radio loses it: to the drone the
+    /// repeats are the same packet. If it does not hear that either, only it can stop itself.
+    pub(crate) fn send_neutral(&mut self, neutral: &[u8]) -> Option<u16> {
+        if self.ahead() <= Self::WINDOW {
+            let sent = self.send_with_retry(neutral, false, Retry::Original);
+            if sent.is_some() {
+                self.pushed = false;
+                self.centred = None;
+            }
+            return sent;
+        }
+        self.dropped_tx += 1;
+        self.centre(neutral);
+        None
+    }
+
+    fn centre(&mut self, neutral: &[u8]) {
+        if self.sock.is_none() {
+            return;
+        }
+        if self.pushed {
+            if let Some(seq) = self.transmit(neutral, Retry::Original) {
+                self.pushed = false;
+                self.centred = Some((seq, NEUTRAL_REPEATS));
+            }
+        } else if let Some((seq, left @ 1..)) = self.centred {
+            self.centred = Some((seq, left - 1));
+            let packet = self.sent.iter().find(|p| p.seq == seq);
+            if let Some(packet) = packet.map(|p| p.packet.clone()) {
+                if self.send_raw(&packet).is_err() {
+                    self.tx_errors += 1;
+                }
+            }
+        }
     }
 
     /// Si la orden requiere revalidación, el motor es el único que puede
@@ -634,6 +690,10 @@ impl Link {
                 std::thread::sleep(Duration::from_millis(2));
             }
         }
+        self.transmit(duml, retry)
+    }
+
+    fn transmit(&mut self, duml: &[u8], retry: Retry<'_>) -> Option<u16> {
         let pkt = type5(self.session, self.seq, self.send_start, self.ctr, duml);
         if self.send_raw(&pkt).is_err() {
             self.tx_errors += 1;
@@ -987,6 +1047,55 @@ mod tests {
         assert_eq!(link.ahead(), 56);
         assert!(link.send(&[0x55; 13], false).is_none());
         assert_eq!(link.dropped_tx, 1);
+    }
+
+    #[test]
+    fn a_pushed_stick_is_never_the_last_word_when_the_drone_stops_answering() {
+        let srv = UdpSocket::bind("127.0.0.1:0").unwrap();
+        srv.set_nonblocking(true).unwrap();
+        let port = srv.local_addr().unwrap().port();
+        let mut link = Link::new("127.0.0.1", port, Some(0x4444), Some(0x1000), None);
+        link.attach_socket(UdpSocket::bind("127.0.0.1:0").unwrap());
+        let (push, neutral) = ([0xAA; 13], [0xBB; 13]);
+        let heard = || {
+            let mut buf = [0u8; 4096];
+            let mut heard = Vec::new();
+            while let Ok((n, _)) = srv.recv_from(&mut buf) {
+                heard.push((parse_datagram(&buf[..n]).unwrap().seq, buf[n - 1]));
+            }
+            heard
+        };
+
+        while link.send_sample(&push, &neutral).is_some() {}
+        let first = heard();
+        let (last, stick) = *first.last().unwrap();
+        assert_eq!(stick, 0xBB, "the neutral went past the full window");
+        assert_eq!(first.iter().filter(|(_, b)| *b == 0xBB).count(), 1);
+
+        // Whatever the pilot does, only that packet is repeated, and not for ever.
+        for i in 0..40 {
+            if i % 2 == 0 {
+                assert!(link.send_sample(&push, &neutral).is_none());
+            } else {
+                assert!(link.send_neutral(&neutral).is_none());
+            }
+        }
+        assert_eq!(heard(), vec![(last, 0xBB); NEUTRAL_REPEATS as usize]);
+
+        // The drone answers again: the pilot flies as before.
+        link.drone_next = link.seq;
+        assert!(link.send_sample(&push, &neutral).is_some());
+        assert_eq!(heard().last().unwrap().1, 0xAA);
+    }
+
+    #[test]
+    fn with_the_sticks_centred_nothing_goes_past_the_window() {
+        let mut link = Link::new("127.0.0.1", 9, Some(0x4444), Some(0x1000), None);
+        link.attach_socket(UdpSocket::bind("127.0.0.1:0").unwrap());
+        while link.send_neutral(&[0xBB; 13]).is_some() {}
+        let full = link.ahead();
+        assert!(link.send_sample(&[0xAA; 13], &[0xBB; 13]).is_none());
+        assert_eq!(link.ahead(), full);
     }
 
     #[test]
