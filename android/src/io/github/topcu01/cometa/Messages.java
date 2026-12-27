@@ -40,19 +40,23 @@ final class Messages {
         {"No hay nada que aterrizar", "İniş gerekmiyor: motorlar duruyor"},
         {"Descenso cancelado", "İniş iptal: sol çubuğu yukarı ittiniz. İnmek için İNİŞ YAP'a basın."},
         {"Descenso sin terminar", "İniş bitmedi, motorlar dönüyor: sol çubuğu aşağı çekin"},
-        {"El dron ha rechazado el despegue · No tiene GPS", "Neo kalkmadı: GPS hazır değil, açık alanda bekleyin"},
-        {"El dron ha rechazado el despegue", "Neo kalkmayı reddetti. Düz zemine koyup yeniden deneyin."},
+        {"El dron ha rechazado el despegue · No tiene GPS", "Neo kalkmadı: GPS hazır değil, açık alanda bekleyin."},
+        {"El dron ha rechazado el despegue", "Neo kalkmayı reddetti. Kodu not edin:"},
         {"No puede volver a casa", "Eve dönemez: siz getirin"},
     };
     private static final Pattern BATTERY = Pattern.compile("^Batería al (\\d+) %.*?(\\d+) %$");
+
+    private static final Pattern CODE = Pattern.compile("\\(0x[0-9a-f]+\\)$");
 
     static String turkish(String text) {
         Matcher battery = BATTERY.matcher(text);
         if (battery.matches()) {
             return "Pil %" + battery.group(1) + ": kalkamaz, pili şarj edin (%" + battery.group(2) + " üstü gerekli)";
         }
+        // The Neo gives a number for its refusal; what it means is not always known.
+        Matcher code = CODE.matcher(text);
         for (String[] pair : TEXTS) {
-            if (text.startsWith(pair[0])) return pair[1];
+            if (text.startsWith(pair[0])) return code.find() ? pair[1] + " " + code.group() : pair[1];
         }
         return text;
     }
