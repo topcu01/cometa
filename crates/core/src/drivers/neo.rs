@@ -2512,7 +2512,7 @@ impl Engine {
                 Err(msg)
             });
         // Best-effort: ráfaga de sticks neutros antes de cerrar el socket.
-        if self.link.is_open() {
+        if self.link.is_open() && !self.only_watching() {
             for _ in 0..3 {
                 let dseq = self.next_dseq();
                 self.link
@@ -2699,8 +2699,10 @@ impl Engine {
                 next_cam = now + Duration::from_millis(330); // ~3 Hz
             }
             if now >= next_mode {
-                let dseq = self.next_dseq();
-                self.send_wrapped(&mode_frame(dseq, MODE_MANUAL), 0xFFFF_FFFF, false);
+                if !self.only_watching() {
+                    let dseq = self.next_dseq();
+                    self.send_wrapped(&mode_frame(dseq, MODE_MANUAL), 0xFFFF_FFFF, false);
+                }
                 next_mode = now + Duration::from_millis(100); // 10 Hz
             }
             if now >= next_auth {
@@ -2715,7 +2717,9 @@ impl Engine {
             }
             if now >= next_stick {
                 let (chans, gimbal_v) = self.safe_controls();
-                self.send_sticks(chans);
+                if !self.only_watching() {
+                    self.send_sticks(chans);
+                }
                 next_stick = now + Duration::from_millis(50); // 20 Hz
 
                 if now >= next_gimbal {
@@ -3002,6 +3006,16 @@ impl Engine {
 
     /// Never label requested axes as delivered. One outcome per local attempt,
     /// counted separately from other commands, acknowledgements and retries.
+    /// Safe mode on the ground: video and telemetry, and not one stick or mode frame. With the
+    /// motors running, during a descent, or without telemetry after a flight, the drone keeps
+    /// getting them as always.
+    fn only_watching(&self) -> bool {
+        crate::sync::lock(&self.sh.controls).dry
+            && !self.st.landing_active
+            && !self.motors_running()
+            && !(self.st.flew_this_session && self.st.osd.is_none())
+    }
+
     fn send_sticks(&mut self, chans: [u16; 4]) {
         let dseq = self.next_dseq();
         let ms = unix_now_ms();
@@ -4796,6 +4810,31 @@ mod safety_tests {
         eng.link
             .attach_socket(UdpSocket::bind("127.0.0.1:0").unwrap());
         (eng, drone)
+    }
+
+    #[test]
+    fn safe_mode_only_watches_on_the_ground() {
+        let mut eng = ready_engine(Arc::new(NullSticks));
+        eng.sh.controls.lock().unwrap().dry = true;
+        eng.st.osd = None;
+        assert!(eng.only_watching(), "just connected");
+        let mut osd = osd_with(false, 0, 14);
+        eng.st.osd = Some(osd.clone());
+        assert!(eng.only_watching());
+
+        eng.st.landing_active = true;
+        assert!(!eng.only_watching(), "a descent goes on in Safe mode");
+        eng.st.landing_active = false;
+        osd.motor_on = true;
+        eng.st.osd = Some(osd);
+        assert!(!eng.only_watching(), "in the air");
+        eng.st.flew_this_session = true;
+        eng.st.osd = None;
+        assert!(!eng.only_watching(), "it may still be in the air");
+
+        eng.sh.controls.lock().unwrap().dry = false;
+        eng.st.osd = Some(osd_with(false, 0, 14));
+        assert!(!eng.only_watching(), "the pilot has the sticks");
     }
 
     #[test]

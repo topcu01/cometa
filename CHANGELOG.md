@@ -18,6 +18,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) · versión 
 - **Android: a first app for the Neo**, with the flight core of Cometa: video, battery, height, two sticks, Safe mode and a large button to land. In Turkish, tried only in an emulator with a simulated drone. [How to build it](android/README.md).
 
 - **Android: una primera app para el Neo**, con el núcleo de vuelo de Cometa: vídeo, batería, altura, dos palancas, seguro y un botón grande para aterrizar. En turco, probada solo en un emulador con un dron simulado. [Cómo compilarla](android/README.md).
+- **Safe mode on the ground sends no sticks.** Cometa kept sending centred sticks and the Manual mode to the Neo with Safe mode on. It now sends neither until you leave Safe mode or the motors run. Tried with a simulated Neo, not a real one.
+
+- **El seguro en tierra no manda palancas.** Con el seguro puesto, Cometa seguía mandando al Neo las palancas centradas y el modo Manual. Ahora no manda ninguna de las dos cosas hasta que quitas el seguro o los motores están en marcha. Probado con un Neo simulado, no con uno de verdad.
 
 ## [2.3.0] — 2026-12-26
 
