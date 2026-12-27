@@ -37,6 +37,10 @@ What the drone does by itself when it hears nothing has not been tested.
 
 In the air the take-off button becomes **EVE DÖN** (hold), and **DÖNÜŞÜ DURDUR** (tap) on the way. It asks the Neo for its own return to home; the app does not steer it. It is refused in Safe mode and without a home point.
 
-By itself it turns back when the charge is just enough to land at home with 10 % left (with a ten-second countdown), when it is more than 40 m away, or when the signal stays weak for three seconds. The three numbers are under **Eve dönüş ayarları**. The 12 % limit still lands it on the spot, except on a return that the charge carries. If the Neo does not say within four seconds that it is flying home, the pilot is told and keeps the sticks.
+By itself it turns back when the charge is just enough to land at home with 10 % left (with a ten-second countdown), when it is more than 40 m away, or when the signal stays weak for three seconds. The three numbers are under **Eve dönüş ayarları**. The 12 % limit still lands it on the spot, except on a return that the charge carries. If the Neo does not say within four seconds that it is flying home, or gives up on the way, the pilot is told and keeps the sticks, and the app does not ask again by itself. The request is also refused with fewer than 8 satellites, and at 12 % when the charge does not carry the way.
 
-Tried with a simulated Neo only. Not known yet: whether a real Neo accepts this from a phone (DJI does not offer it there), whether it goes on while the app keeps sending centred sticks, and whether -80 dBm is the right limit for a weak signal. Farther than 20 m away a Neo climbs to its return height first (30 m unless changed), and it does not see obstacles.
+Tried with a simulated Neo only. Not known yet: whether a real Neo accepts this from a phone (DJI does not offer it there), whether it goes on while the app keeps sending centred sticks, and whether one bar of signal is the right limit. Farther than 20 m away a Neo climbs to its return height first (30 m unless changed), and it does not see obstacles.
+
+## What the Neo does alone when the signal is lost
+
+Not known. On the ground and in Safe mode the button **Bağlantı kopunca ne yapar?** asks once (`0x03/0x3C`, "RC Lost Action Get" in the public dissectors) and shows the answer as raw bytes, or that none came within three seconds. There is no command in the app that changes it.
