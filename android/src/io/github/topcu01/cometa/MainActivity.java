@@ -37,7 +37,7 @@ public final class MainActivity extends Activity implements Drone.Listener {
     private final Handler main = new Handler(Looper.getMainLooper());
     private Stick left, right;
     private TextView readings, message;
-    private Button safe, land, takeoff, connect, forget, leave;
+    private Button safe, land, takeoff, connect, forget, leave, ask;
     private View start;
     private Drone drone;
     private boolean flying, front, safeOn = true, motors;
@@ -114,6 +114,11 @@ public final class MainActivity extends Activity implements Drone.Listener {
 
         leave = button("Bağlantıyı kes", 14, GREY, v -> leave());
         root.addView(leave, at(-2, dp(48), Gravity.TOP | Gravity.END, 8));
+
+        ask = button("Bağlantı kopunca ne yapar? (yalnız sorar)", 14, GREY, v -> Core.askSignalLost());
+        FrameLayout.LayoutParams below = at(-2, dp(48), Gravity.TOP | Gravity.END, 8);
+        below.topMargin = dp(96);
+        root.addView(ask, below);
 
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -201,7 +206,9 @@ public final class MainActivity extends Activity implements Drone.Listener {
     }
 
     private void fly(String ip, int port) {
-        Core.start(ip, port);
+        // Readable over USB, by no other app. Metres only, never a position.
+        java.io.File flights = getExternalFilesDir("ucuslar");
+        Core.start(ip, port, flights == null ? "" : flights.getPath());
         Core.away(!front);
         flying = true;
         safeOn = true;
@@ -230,6 +237,7 @@ public final class MainActivity extends Activity implements Drone.Listener {
     private void showStart(boolean on) {
         start.setVisibility(on ? View.VISIBLE : View.GONE);
         leave.setVisibility(on ? View.GONE : View.VISIBLE);
+        ask.setVisibility(View.GONE);
         readings.setVisibility(on ? View.GONE : View.VISIBLE);
         connect.setEnabled(true);
         forget.setEnabled(true);
@@ -300,6 +308,7 @@ public final class MainActivity extends Activity implements Drone.Listener {
             takeoff.setVisibility(motors ? View.INVISIBLE : View.VISIBLE);
             land.setBackground(shape(motors ? RED : DARK_RED));
 
+            ask.setVisibility(safeOn && !motors && s.isNull("signal_lost") ? View.VISIBLE : View.GONE);
             double silence = s.isNull("silence") ? 0 : s.getDouble("silence");
             String text;
             if (wifiLostAt != 0 || silence > 2) {
@@ -316,6 +325,8 @@ public final class MainActivity extends Activity implements Drone.Listener {
                 text = "Çubukları bir an bırakın";
             } else if (!s.getString("error").isEmpty()) {
                 text = Messages.turkish(s.getString("error"));
+            } else if (safeOn && !motors && !s.isNull("signal_lost")) {
+                text = signalLost(s.getString("signal_lost"));
             } else {
                 text = Messages.turkish(s.getString("status"));
             }
@@ -323,6 +334,13 @@ public final class MainActivity extends Activity implements Drone.Listener {
         } catch (org.json.JSONException e) {
             android.util.Log.w("cometa", "state", e);
         }
+    }
+
+    /** The bytes as they came: what they mean on a Neo is not known. */
+    private static String signalLost(String state) {
+        if (state.equals("asked")) return "Neo'ya soruldu, yanıt bekleniyor";
+        if (state.equals("none")) return "Bağlantı kopunca ne yaptığı: Neo yanıt vermedi";
+        return "Bağlantı kopunca ne yaptığı, Neo'nun ham yanıtı: " + state.replace("answer ", "");
     }
 
     private static String metres(JSONObject s, String name) throws org.json.JSONException {

@@ -626,6 +626,15 @@ pub fn funcctrl_frame(dseq: u16, action: u8) -> Vec<u8> {
         .expect("funcctrl frame within DUML limits")
 }
 
+pub const SIGNAL_LOST_GET: u8 = 0x3C;
+
+/// 0x03/0x3C "RC Lost Action Get" of the public dissectors, without a payload. It only reads.
+pub fn signal_lost_get_frame(dseq: u16) -> Vec<u8> {
+    DumlPacket::new(0x02, 0x03, dseq, 0x40, 0x03, SIGNAL_LOST_GET, [])
+        .encode()
+        .expect("an empty frame within DUML limits")
+}
+
 /// 0x04/0x01 velocidad de gimbal (verificado en Neo 1). 1024 = parar; envolver en 0x51/0x01.
 pub fn gimbal_control_frame(dseq: u16, v_pitch: u16, v_roll: u16, v_yaw: u16) -> Vec<u8> {
     let mut body = Vec::with_capacity(6);

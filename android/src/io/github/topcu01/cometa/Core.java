@@ -7,13 +7,14 @@ final class Core {
     }
 
     static native void home(String dir);
-    static native void start(String ip, int port);
+    static native void start(String ip, int port, String flights);
     static native void stop();
     static native void sticks(float lx, float ly, float rx, float ry, boolean held);
     static native void safe(boolean on);
     static native void away(boolean on);
     static native void takeoff();
     static native void land();
+    static native void askSignalLost();
     static native byte[] picture();
     static native void restartVideo();
     static native void painted();

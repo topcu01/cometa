@@ -185,6 +185,7 @@ pub struct Snapshot {
     /// Available for the Neo engine. Other transports report None.
     pub control_tx: Option<ControlTx>,
     /// On Neo, locally submitted channels or neutral after a refused sample.
+    pub signal_lost: SignalLost,
     pub last_sticks: [u16; 4],
     pub speed_ms: Option<f64>,
     pub vspeed_ms: Option<f64>,
@@ -258,6 +259,7 @@ impl Default for Snapshot {
             video_decode_errors: 0,
             link_health: None,
             control_tx: None,
+            signal_lost: SignalLost::default(),
             last_sticks: NEUTRAL_STICKS,
             speed_ms: None,
             vspeed_ms: None,
@@ -464,6 +466,8 @@ pub enum Action {
     Land,
     ForceLand,
     GoHome,
+    /// Read, never write, what the drone does by itself when the signal is lost.
+    AskSignalLost,
     Keyframe,
     /// Aviso para el piloto que debe sobrevivir al repintado del snapshot.
     Notice(String),
@@ -1172,6 +1176,11 @@ impl Session {
         self.push(Action::GoHome);
     }
 
+    /// Asks the drone once, on the ground, what it does when the signal is lost.
+    pub fn request_signal_lost(&self) {
+        self.push(Action::AskSignalLost);
+    }
+
     /// Gimbal absoluto 0x04/0x14 (décimas de grado, -90 = abajo).
     pub fn request_gimbal_abs(&self, pitch_deg: f64) {
         self.push(Action::GimbalAbs(pitch_deg));
@@ -1596,7 +1605,21 @@ impl RecentEvents {
     }
 }
 
+/// What the drone says it does by itself when the signal is lost (0x03/0x3C). The bytes
+/// are shown as they come: nobody has written down what they mean on a Neo.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum SignalLost {
+    #[default]
+    NotAsked,
+    Asked,
+    NoAnswer,
+    Answer(Vec<u8>),
+}
+
 struct State {
+    signal_lost: SignalLost,
+    /// The one request that was sent: its number and when.
+    signal_lost_asked: Option<(u16, Instant)>,
     stage: Stage,
     status_text: String,
     takeoff_refusal: String,
@@ -1737,6 +1760,8 @@ impl State {
             landing_motor_off_since: None,
             landing_timeout_warned: false,
             batt_cancel_soc: None,
+            signal_lost: SignalLost::default(),
+            signal_lost_asked: None,
             geo_cancelled: false,
             link_cancelled: false,
             geo_last_dist: None,
@@ -2146,6 +2171,19 @@ impl Engine {
                 if status == 0 {
                     self.st.wlm.switch_peer_done = true;
                 }
+            }
+        } else if f.cmd_set == 0x03 && f.cmd_id == SIGNAL_LOST_GET && (f.cmd_type & 0x80) != 0 {
+            if self
+                .st
+                .signal_lost_asked
+                .is_some_and(|(seq, _)| seq == f.seq)
+            {
+                self.st.signal_lost_asked = None;
+                self.log(&format!(
+                    "[flight] signal_lost_read_answer payload={:02x?}",
+                    f.payload
+                ));
+                self.st.signal_lost = SignalLost::Answer(f.payload.to_vec());
             }
         } else if f.cmd_set == 0x03
             && f.cmd_id == 0x2A
@@ -3409,6 +3447,24 @@ impl Engine {
         }
     }
 
+    /// One request, on the ground only, and never a second one by itself.
+    fn ask_signal_lost(&mut self, now: Instant) {
+        let on_the_ground = self.st.osd.as_ref().is_some_and(|o| !o.motors_running())
+            && self
+                .st
+                .osd_at
+                .is_some_and(|t| t.elapsed().as_secs_f64() < 2.0);
+        if !on_the_ground || self.st.signal_lost_asked.is_some() {
+            self.warn("[flight] signal_lost_read_discarded reason=not_on_the_ground_or_asked");
+            return;
+        }
+        let dseq = self.next_dseq();
+        self.send_wrapped(&signal_lost_get_frame(dseq), 0xFFFF_FFFF, true);
+        self.st.signal_lost = SignalLost::Asked;
+        self.st.signal_lost_asked = Some((dseq, now));
+        self.log("[flight] signal_lost_read_sent cmd=0x03/0x3c");
+    }
+
     fn enter_landing(&mut self, now: Instant) {
         self.st.landing_active = true;
         self.st.landing_deadline = Some(now + Duration::from_secs_f64(LAND_MAX_SECS));
@@ -3462,6 +3518,7 @@ impl Engine {
                     self.st.pilot_descent_at = Some(now);
                     self.log("[flight] rth_sent cmd=0x03/0x2a:06");
                 }
+                Action::AskSignalLost => self.ask_signal_lost(now),
                 Action::Land | Action::ForceLand => {
                     // Misma precondición que la orden: si el OSD dejó de decir
                     // motores en marcha antes de ejecutarla, se descarta. SEGURO
@@ -3669,6 +3726,16 @@ impl Engine {
             self.st.last_decode_errors = errs;
         }
         self.video_keyframe_policy(now);
+
+        if self
+            .st
+            .signal_lost_asked
+            .is_some_and(|(_, at)| now.duration_since(at).as_secs_f64() > 3.0)
+        {
+            self.st.signal_lost_asked = None;
+            self.st.signal_lost = SignalLost::NoAnswer;
+            self.log("[flight] signal_lost_read_answer none_after_s=3");
+        }
 
         // Seguridad: batería crítica y geocerca. La batería solo arma en vuelo según el OSD.
         let flying = self
@@ -4300,6 +4367,7 @@ impl Engine {
                 progress_at: self.link.progress_at,
                 ..self.st.control_tx
             }),
+            signal_lost: self.st.signal_lost.clone(),
             last_sticks: self.st.last_sticks,
             speed_ms: horizontal_speed_ms(osd.as_ref()),
             vspeed_ms: vertical_speed_ms(osd.as_ref()),
@@ -5166,6 +5234,65 @@ mod safety_tests {
             }
         }
         n
+    }
+
+    fn away_from_home(metres: f64, soc: u8) -> (Engine, UdpSocket) {
+        let (mut eng, drone) = linked_engine(Arc::new(NullSticks));
+        eng.st.pad_connected = false;
+        eng.link.last_rx_at = Some(Instant::now());
+        let mut osd = osd_with(true, 20, 14);
+        osd.lat = 0.001 + metres / 111_195.0;
+        osd.lon = 0.001;
+        let home = eng.st.home.as_mut().unwrap();
+        (home.lat, home.lon) = (0.001, 0.001);
+        eng.st.osd = Some(osd);
+        let batt = eng.st.batt.as_mut().unwrap();
+        (batt.soc, batt.full_mah, batt.current_ma) = (soc, 1435, -4800);
+        eng.sh.controls.lock().unwrap().batt_land_soc = 12;
+        (eng, drone)
+    }
+
+    fn tick(eng: &mut Engine) {
+        let now = Instant::now();
+        (eng.st.osd_at, eng.st.batt_at) = (Some(now), Some(now));
+        eng.link.drone_next = eng.link.seq;
+        eng.diagnostics(Instant::now());
+        eng.process_pending_actions(Instant::now());
+    }
+
+    #[test]
+    fn what_it_does_without_a_signal_is_read_once_and_never_written() {
+        let ask = |eng: &mut Engine| {
+            eng.sh
+                .controls
+                .lock()
+                .unwrap()
+                .pending
+                .push(Action::AskSignalLost);
+            tick(eng);
+        };
+        let (mut eng, drone) = away_from_home(0.0, 60);
+        ask(&mut eng);
+        assert_eq!(
+            count_cmd(&drain_sent(&drone), 0x03, 0x3C, None),
+            0,
+            "in the air"
+        );
+
+        let osd = eng.st.osd.as_mut().unwrap();
+        (osd.motor_on, osd.in_air) = (false, false);
+        eng.sh.controls.lock().unwrap().dry = true;
+        ask(&mut eng);
+        ask(&mut eng);
+        let sent = drain_sent(&drone);
+        assert_eq!(count_cmd(&sent, 0x03, 0x3C, None), 1);
+        assert_eq!(count_cmd(&sent, 0x03, 0x3B, None), 0);
+        assert_eq!(eng.snapshot_now().signal_lost, SignalLost::Asked);
+
+        eng.st.signal_lost_asked.as_mut().unwrap().1 = Instant::now() - Duration::from_secs(4);
+        tick(&mut eng);
+        assert_eq!(eng.snapshot_now().signal_lost, SignalLost::NoAnswer);
+        assert_eq!(count_cmd(&drain_sent(&drone), 0x03, 0x3C, None), 0);
     }
 
     /// Un RECHAZO del dron no se reintenta. Fue el bug real del 9-dic: el FC
