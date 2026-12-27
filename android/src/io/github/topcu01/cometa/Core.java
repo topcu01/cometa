@@ -7,7 +7,7 @@ final class Core {
     }
 
     static native void home(String dir);
-    static native void start(String ip, int port);
+    static native void start(String ip, int port, String flights);
     static native void stop();
     static native void sticks(float lx, float ly, float rx, float ry, boolean held);
     static native void safe(boolean on);

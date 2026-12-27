@@ -201,7 +201,9 @@ public final class MainActivity extends Activity implements Drone.Listener {
     }
 
     private void fly(String ip, int port) {
-        Core.start(ip, port);
+        // Readable over USB, by no other app. Metres only, never a position.
+        java.io.File flights = getExternalFilesDir("ucuslar");
+        Core.start(ip, port, flights == null ? "" : flights.getPath());
         Core.away(!front);
         flying = true;
         safeOn = true;

@@ -4,6 +4,7 @@
 //! (a call, a frozen screen), the core centres them after 250 ms and takes no more until
 //! they have been released.
 
+mod recorder;
 mod video;
 
 use cometa_core::ble::{self, BleOptions};
@@ -21,6 +22,7 @@ use std::time::Duration;
 struct Flight {
     session: Session,
     pictures: Arc<video::Queue>,
+    recording_ends: Arc<AtomicBool>,
 }
 
 static FLIGHT: Mutex<Option<Flight>> = Mutex::new(None);
@@ -68,6 +70,7 @@ pub extern "system" fn Java_io_github_topcu01_cometa_Core_start(
     _: JClass,
     ip: JString,
     port: jint,
+    flights: JString,
 ) {
     stop();
     let log = Arc::new(LogSink::new(&cometa_core::cred::config_dir()));
@@ -88,12 +91,22 @@ pub extern "system" fn Java_io_github_topcu01_cometa_Core_start(
         ..SessionConfig::new(log, Arc::new(NoGamepad))
     });
     session.start();
-    *cometa_core::sync::lock(&FLIGHT) = Some(Flight { session, pictures });
+    let recording_ends = Arc::new(AtomicBool::new(false));
+    let flights = text(&mut env, &flights);
+    if !flights.is_empty() {
+        recorder::start(session.shared(), flights.into(), recording_ends.clone());
+    }
+    *cometa_core::sync::lock(&FLIGHT) = Some(Flight {
+        session,
+        pictures,
+        recording_ends,
+    });
 }
 
 fn stop() {
     let flight = cometa_core::sync::lock(&FLIGHT).take();
     if let Some(mut flight) = flight {
+        flight.recording_ends.store(true, Ordering::Relaxed);
         flight.session.stop();
     }
 }

@@ -32,3 +32,7 @@ The first pairing needs the button of the drone. From then on the app remembers 
 | Another app in front | Sticks centred within 250 ms, the link stays; they answer again once released |
 
 What the drone does by itself when it hears nothing has not been tested.
+
+## The record of a flight
+
+From the moment the motors run the app writes one line a second to `Android/data/io.github.topcu01.cometa/files/ucuslar/ucus-NNN.csv` on the phone: charge, current, voltage, metres from the take-off point, height, speed, satellites, sticks and the age of the telemetry. No coordinates, no serial number, and nothing leaves the phone by itself. The Neo telemetry that Cometa reads has no wind.
