@@ -230,6 +230,16 @@ fn view(
             .with_default_context_menus(false)
             .with_theme(wry::Theme::Dark)
     };
+    // The GTK window has no raw handle to build on, and on Wayland there is no
+    // such thing: the page goes into the box that tao leaves for it.
+    #[cfg(target_os = "linux")]
+    {
+        use tao::platform::unix::WindowExtUnix;
+        use wry::WebViewBuilderExtUnix;
+        let space = window.default_vbox().ok_or("the window has no GTK box")?;
+        Ok(builder.build_gtk(space)?)
+    }
+    #[cfg(not(target_os = "linux"))]
     Ok(builder.build(window)?)
 }
 

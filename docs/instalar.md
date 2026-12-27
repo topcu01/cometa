@@ -114,7 +114,7 @@ Si el botón está apagado, debajo pone el motivo: sal del simulador, detén la 
 
 ## Compilar
 
-En Mac, sigue la [guía de compilación](macos.md#compilar-desde-el-código-fuente). En Windows y Linux, [CONTRIBUTING.md](../CONTRIBUTING.md#preparar-el-entorno). Linux no está probado.
+En Mac, sigue la [guía de compilación](macos.md#compilar-desde-el-código-fuente). En Windows y Linux, [CONTRIBUTING.md](../CONTRIBUTING.md#preparar-el-entorno). En Linux solo se han probado el simulador y las pruebas.
 
 ## Tus datos y desinstalar
 

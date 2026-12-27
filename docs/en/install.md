@@ -106,7 +106,7 @@ If the button is disabled, the reason is written below it: leave the simulator, 
 
 ## Build from source
 
-On a Mac, follow the [Mac build steps](../macos.md#install-from-source). On Windows and Linux, see [Contributing](../../CONTRIBUTING.md#set-up-and-check-a-change). Linux is unverified.
+On a Mac, follow the [Mac build steps](../macos.md#install-from-source). On Windows and Linux, see [Contributing](../../CONTRIBUTING.md#set-up-and-check-a-change). On Linux only the simulator and the tests have been tried.
 
 ## Your data and uninstalling
 

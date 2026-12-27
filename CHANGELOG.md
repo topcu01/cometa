@@ -2,6 +2,12 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) · versión 2.3.0.
 
+## Unreleased
+
+- **Linux: the window opens.** Cometa built on Linux but closed at once with “the underlying handle is not available”. The page now goes into the GTK window. Tried with the simulator in a virtual X display; not yet on Wayland or with a drone.
+
+- **Linux: la ventana se abre.** Cometa compilaba en Linux, pero se cerraba al momento con «the underlying handle is not available». La página va ahora dentro de la ventana GTK. Probado con el simulador en una pantalla X virtual; todavía no en Wayland ni con un dron.
+
 ## [2.3.0] — 2026-12-26
 
 ### A simulator with weight, wind and crashes

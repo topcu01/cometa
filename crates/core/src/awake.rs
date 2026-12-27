@@ -11,6 +11,8 @@ pub struct Awake {
 impl Awake {
     /// Keeps the screen on while `on`. Always from the same thread: Windows ties
     /// the request to it and forgets it when the thread ends.
+    // Elsewhere nothing follows the check yet: the desktop keeps its own idle time.
+    #[cfg_attr(not(any(windows, target_os = "macos")), allow(clippy::needless_return))]
     pub fn set(&mut self, on: bool) {
         if std::mem::replace(&mut self.on, on) == on {
             return;
