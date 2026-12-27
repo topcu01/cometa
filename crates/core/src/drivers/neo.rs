@@ -14,6 +14,7 @@
 //!      presencia 0x51/0x13 5 Hz, CAM keepalive 3 Hz, modo Manual 10 Hz, GPS 1 Hz,
 //!      sticks Modo 2 20 Hz con timestamp ms real y aterrizaje seguro por throttle mínimo.
 
+use crate::homeward::{self, Homeward, Order, Reading, Reason, Situation};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -129,6 +130,24 @@ pub struct ControlTx {
 }
 
 /// Foto instantánea del estado de la sesión para la UI (sin locks del hilo de vuelo).
+/// The way back, for the pilot.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct WayHome {
+    /// Only in the air and with fresh numbers.
+    pub plan: Option<homeward::Plan>,
+    pub going: bool,
+    /// Seconds until it turns back by itself.
+    pub countdown_s: Option<f64>,
+    /// It will turn back soon, and why.
+    pub warning: Option<Reason>,
+}
+
+const FLYC_GO_HOME: u8 = 0x0F;
+/// Fewer satellites say too little about the distance.
+const HOME_SATS: u8 = 8;
+/// Without the drone saying that it flies home, it does not.
+const HOME_ANSWER_S: f64 = 4.0;
+
 #[derive(Debug, Clone)]
 pub struct Snapshot {
     pub stage: Stage,
@@ -146,6 +165,7 @@ pub struct Snapshot {
     pub awaiting_neutral: bool,
     pub neutral_culprit: String,
     pub landing_active: bool,
+    pub way_home: WayHome,
     pub flew_this_session: bool,
     pub sport_mode: bool,
     pub gain: f64,
@@ -226,6 +246,7 @@ impl Default for Snapshot {
             awaiting_neutral: false,
             neutral_culprit: String::new(),
             landing_active: false,
+            way_home: WayHome::default(),
             flew_this_session: false,
             sport_mode: false,
             gain: BASE_GAIN,
@@ -464,6 +485,8 @@ pub enum Action {
     Land,
     ForceLand,
     GoHome,
+    /// Leave the way home and hover.
+    StopHome,
     Keyframe,
     /// Aviso para el piloto que debe sobrevivir al repintado del snapshot.
     Notice(String),
@@ -491,6 +514,9 @@ pub struct Controls {
     pub geofence_alt_m: f64,
     pub geofence_dist_m: f64,
     pub geofence_land: bool,
+    pub home: homeward::Rules,
+    /// The phone or the computer hears the drone badly.
+    pub weak_signal: bool,
     /// Gate F1.9: sats mínimos y ventana de estabilidad para despegar.
     pub gps_takeoff_min: u8,
     pub gps_stable_s: f64,
@@ -798,6 +824,8 @@ impl Session {
             geofence_alt_m: s.geofence_alt_m,
             geofence_dist_m: s.geofence_dist_m,
             geofence_land: s.geofence_land,
+            home: s.home_rules(),
+            weak_signal: false,
             gps_takeoff_min: s.gps_takeoff_min,
             gps_stable_s: s.gps_stable_s,
             allow_no_gps_flight: s.allow_no_gps_flight,
@@ -1170,6 +1198,20 @@ impl Session {
             return;
         }
         self.push(Action::GoHome);
+    }
+
+    /// Leaves the way home, or the countdown to it. Never refused.
+    pub fn request_stop_home(&self) {
+        self.push(Action::StopHome);
+    }
+
+    pub fn set_home_rules(&self, rules: homeward::Rules) {
+        crate::sync::lock(&self.shared.controls).home = rules;
+    }
+
+    /// Whoever holds the radio says that it hears the drone badly.
+    pub fn set_weak_signal(&self, weak: bool) {
+        crate::sync::lock(&self.shared.controls).weak_signal = weak;
     }
 
     /// Gimbal absoluto 0x04/0x14 (décimas de grado, -90 = abajo).
@@ -1596,6 +1638,14 @@ impl RecentEvents {
     }
 }
 
+struct GoingHome {
+    asked: Instant,
+    /// The drone says so itself.
+    confirmed: bool,
+    /// The sticks have been let go since: from now on a push takes over.
+    released: bool,
+}
+
 struct State {
     stage: Stage,
     status_text: String,
@@ -1630,6 +1680,12 @@ struct State {
     landing_motor_off_since: Option<Instant>,
     landing_timeout_warned: bool,
     batt_cancel_soc: Option<u8>,
+    homeward: Homeward,
+    homeward_at: Option<Instant>,
+    home_warning: Option<Reason>,
+    going_home: Option<GoingHome>,
+    /// The pilot left the way home; asked again while the drone still says it is on it.
+    home_stopped: Option<Instant>,
     geo_cancelled: bool,
     /// Pilot cancelled the link-loss descent: stay cancelled until the link is heard again.
     link_cancelled: bool,
@@ -1737,6 +1793,11 @@ impl State {
             landing_motor_off_since: None,
             landing_timeout_warned: false,
             batt_cancel_soc: None,
+            homeward: Homeward::default(),
+            homeward_at: None,
+            home_warning: None,
+            going_home: None,
+            home_stopped: None,
             geo_cancelled: false,
             link_cancelled: false,
             geo_last_dist: None,
@@ -3266,7 +3327,13 @@ impl Engine {
         if !link_silent || !self.motors_running() || thr <= 0.25 {
             self.st.link_cancelled = false;
         }
-        if !landing_active && !self.st.link_cancelled && self.motors_running() && link_silent {
+        // On its way home it stays on it: a descent there could be over anything.
+        if !landing_active
+            && !self.st.link_cancelled
+            && self.motors_running()
+            && link_silent
+            && !self.homing()
+        {
             self.enter_landing(now);
             self.warn("[failsafe] link_lost_s>8 auto_descent=true throttle=min");
         }
@@ -3325,8 +3392,171 @@ impl Engine {
             return (NEUTRAL_STICKS, 0.0);
         }
 
+        if self.st.home_stopped.is_none() && (self.homing() || self.st.going_home.is_some()) {
+            let pushed = [lx, ly, rx, ry].iter().any(|v| v.abs() > 0.25);
+            let going = self.st.going_home.get_or_insert(GoingHome {
+                asked: now,
+                confirmed: true,
+                released: false,
+            });
+            if !pushed {
+                going.released = true;
+            } else if going.released {
+                self.log("[flight] rth_cancelled_by_pilot stick=true");
+                self.stop_home(now);
+            }
+            return (NEUTRAL_STICKS, gimbal_v);
+        }
+
         let chans = pilot_channels([lx, ly, rx, ry], deadzone, control_mode, invert, expo, gain);
         (chans, gimbal_v)
+    }
+
+    /// The drone itself says that it flies home. The go-home bits alone only count
+    /// after asking for it: nobody has seen them on a Neo in the air.
+    fn homing(&self) -> bool {
+        self.st.home_stopped.is_none()
+            && self.st.osd.as_ref().is_some_and(|o| {
+                o.motors_running()
+                    && (o.flyc_state == FLYC_GO_HOME
+                        || self.st.going_home.is_some() && o.gohome_state != 0)
+            })
+    }
+
+    fn stop_home(&mut self, now: Instant) {
+        let on_the_way = self.homing() || self.st.going_home.is_some();
+        self.st.going_home = None;
+        self.st.homeward.decline(self.st.batt.map(|b| b.soc.into()));
+        self.st.status_text = "Vuelta a casa cancelada".into();
+        if on_the_way {
+            self.st.home_stopped = Some(now);
+            self.send_drop_home();
+        }
+    }
+
+    fn send_drop_home(&mut self) {
+        let dseq = self.next_dseq();
+        self.send_wrapped(&funcctrl_frame(dseq, DROP_GOHOME), 0xFFFF_FFFF, true);
+        self.log("[flight] rth_stop_sent cmd=0x03/0x2a:0c");
+    }
+
+    /// What the way home is worked out from; None as soon as one number is old or missing.
+    fn way_reading(&self) -> Option<Reading> {
+        let fresh = |at: Option<Instant>, s: f64| at.is_some_and(|t| t.elapsed().as_secs_f64() < s);
+        if !fresh(self.st.osd_at, 2.0) || !fresh(self.st.batt_at, 5.0) {
+            return None;
+        }
+        let (osd, batt) = (self.st.osd.as_ref()?, self.st.batt?);
+        let home = self.st.home.filter(|h| h.homepoint_set)?;
+        if osd.sats < HOME_SATS || batt.full_mah == 0 {
+            return None;
+        }
+        Some(Reading {
+            soc: batt.soc.into(),
+            current_ma: batt.current_ma.into(),
+            full_mah: batt.full_mah.into(),
+            distance_m: distance_to_home_m(Some(osd), Some(&home))?,
+            height_m: osd.height_m,
+            return_height_m: match home.go_home_height {
+                0 => 30.0,
+                m => f64::from(m).min(120.0),
+            },
+            speed_ms: osd.vgx.hypot(osd.vgy),
+            cruising: if self.homing() {
+                osd.gohome_state == 4
+            } else {
+                let [roll, pitch, ..] = self.st.last_sticks;
+                let push = |v: u16| f64::from(v.abs_diff(NEUTRAL_STICKS[0]));
+                push(roll).hypot(push(pitch)) > 150.0
+            },
+        })
+    }
+
+    fn watch_the_way_home(&mut self, now: Instant, flying: bool, land_soc: u8) {
+        let dt = self
+            .st
+            .homeward_at
+            .replace(now)
+            .map_or(0.0, |t| now.duration_since(t).as_secs_f64().min(1.0));
+        let says_home = self
+            .st
+            .osd
+            .as_ref()
+            .is_some_and(|o| o.motors_running() && o.flyc_state == FLYC_GO_HOME);
+        match self.st.home_stopped {
+            Some(at) if says_home => {
+                if now.duration_since(at).as_secs_f64() > 1.0 {
+                    self.st.home_stopped = Some(now);
+                    self.send_drop_home();
+                }
+            }
+            Some(at) if now.duration_since(at).as_secs_f64() > 1.0 => self.st.home_stopped = None,
+            _ => {}
+        }
+        let homing = self.homing();
+        if let Some(going) = self.st.going_home.as_mut() {
+            if homing {
+                going.confirmed = true;
+            } else if going.confirmed {
+                self.st.going_home = None;
+            } else if now.duration_since(going.asked).as_secs_f64() > HOME_ANSWER_S {
+                self.st.going_home = None;
+                self.st.homeward.decline(self.st.batt.map(|b| b.soc.into()));
+                self.st.status_text = "El Neo no ha empezado a volver · Tráelo tú".into();
+                self.warn("[flight] rth_not_started pilot_must_fly_back=true");
+            }
+        }
+        if !flying {
+            if self.st.osd.is_some() {
+                self.st.homeward.landed();
+            }
+            self.st.home_warning = None;
+            return;
+        }
+        let reading = self.way_reading();
+        self.st.homeward.observe(dt, reading.as_ref());
+        let weak_link = self.link_health(now).quality == crate::link_health::LinkQuality::Poor;
+        let (dry, rules, weak_signal) = {
+            let c = crate::sync::lock(&self.sh.controls);
+            (c.dry, c.home, c.weak_signal)
+        };
+        let situation = Situation {
+            flying: true,
+            homing,
+            can_home: !dry && self.st.going_home.is_none() && !self.st.landing_active,
+            weak_link: weak_link || weak_signal,
+            soc: self.st.batt.map(|b| b.soc.into()),
+            land_soc: land_soc.into(),
+        };
+        let order = self
+            .st
+            .homeward
+            .decide(dt, &situation, reading.as_ref(), &rules);
+        self.st.home_warning = None;
+        match order {
+            Order::Land if !self.st.landing_active && self.st.batt_cancel_soc.is_none() => {
+                self.enter_landing(now);
+                self.warn(&format!(
+                    "[safety] battery_low soc={}% threshold={land_soc}% auto_land=true",
+                    self.st.batt.map_or(0, |b| b.soc)
+                ));
+            }
+            Order::Home(reason) => {
+                self.st.status_text = match reason {
+                    Reason::Battery => "Vuelve a casa · Batería justa para volver",
+                    Reason::Distance => "Vuelve a casa · Demasiado lejos",
+                    Reason::Link => "Vuelve a casa · Señal débil",
+                }
+                .into();
+                self.warn(&format!("[safety] going_home reason={reason:?}"));
+                crate::sync::lock(&self.sh.controls)
+                    .pending
+                    .push(Action::GoHome);
+            }
+            Order::Countdown(_) => self.st.home_warning = Some(Reason::Battery),
+            Order::Warn(reason) => self.st.home_warning = Some(reason),
+            _ => {}
+        }
     }
 
     /// Y no pasa por la confirmación de pantalla. No puede heredar el permiso
@@ -3410,6 +3640,11 @@ impl Engine {
     }
 
     fn enter_landing(&mut self, now: Instant) {
+        if self.homing() || self.st.going_home.take().is_some() {
+            self.st.going_home = None;
+            self.st.home_stopped = Some(now);
+            self.send_drop_home();
+        }
         self.st.landing_active = true;
         self.st.landing_deadline = Some(now + Duration::from_secs_f64(LAND_MAX_SECS));
         self.st.landing_saw_motors = self.st.osd.as_ref().is_some_and(|o| o.motor_on);
@@ -3460,8 +3695,15 @@ impl Engine {
                     self.st.landing_active = false;
                     self.st.takeoff_permit = None;
                     self.st.pilot_descent_at = Some(now);
+                    self.st.home_stopped = None;
+                    self.st.going_home = Some(GoingHome {
+                        asked: now,
+                        confirmed: false,
+                        released: false,
+                    });
                     self.log("[flight] rth_sent cmd=0x03/0x2a:06");
                 }
+                Action::StopHome => self.stop_home(now),
                 Action::Land | Action::ForceLand => {
                     // Misma precondición que la orden: si el OSD dejó de decir
                     // motores en marcha antes de ejecutarla, se descarta. SEGURO
@@ -3697,16 +3939,7 @@ impl Engine {
                 c.geofence_land,
             )
         };
-        if flying && !self.st.landing_active && self.st.batt_cancel_soc.is_none() {
-            if let Some(soc) = soc {
-                if soc <= batt_land_soc {
-                    self.enter_landing(now);
-                    self.warn(&format!(
-                        "[safety] battery_low soc={soc}% threshold={batt_land_soc}% auto_land=true"
-                    ));
-                }
-            }
-        }
+        self.watch_the_way_home(now, flying, batt_land_soc);
         let alt = self.st.osd.as_ref().map(|o| o.height_m);
         let dist = distance_to_home_m(self.st.osd.as_ref(), self.st.home.as_ref());
         let over_alt = alt.map(|a| a > geofence_alt_m).unwrap_or(false);
@@ -4260,6 +4493,15 @@ impl Engine {
             awaiting_neutral: self.st.awaiting_neutral,
             neutral_culprit: self.st.neutral_culprit.clone(),
             landing_active: self.st.landing_active,
+            way_home: WayHome {
+                plan: self
+                    .way_reading()
+                    .filter(|_| self.motors_running())
+                    .and_then(|r| self.st.homeward.plan(&r, &c.home)),
+                going: self.st.going_home.is_some() || self.homing(),
+                countdown_s: self.st.homeward.countdown(),
+                warning: self.st.home_warning,
+            },
             flew_this_session: self.st.flew_this_session,
             sport_mode: c.sport_mode,
             gain,
@@ -4519,6 +4761,8 @@ mod tests {
                 geofence_alt_m: 60.0,
                 geofence_dist_m: 60.0,
                 geofence_land: false,
+                home: homeward::Rules::DEFAULT,
+                weak_signal: false,
                 gps_takeoff_min: 12,
                 gps_stable_s: 10.0,
                 allow_no_gps_flight: false,
@@ -4602,6 +4846,8 @@ mod tests {
                 geofence_alt_m: 60.0,
                 geofence_dist_m: 60.0,
                 geofence_land: false,
+                home: homeward::Rules::DEFAULT,
+                weak_signal: false,
                 gps_takeoff_min: 12,
                 gps_stable_s: 10.0,
                 allow_no_gps_flight: false,
@@ -4720,6 +4966,8 @@ mod safety_tests {
                 geofence_alt_m: 60.0,
                 geofence_dist_m: 60.0,
                 geofence_land: false,
+                home: homeward::Rules::DEFAULT,
+                weak_signal: false,
                 gps_takeoff_min: 12,
                 gps_stable_s: 10.0,
                 allow_no_gps_flight: false,
@@ -5166,6 +5414,195 @@ mod safety_tests {
             }
         }
         n
+    }
+
+    /// In the air `metres` north of home, on the phone's sticks, with this charge.
+    fn away_from_home(metres: f64, soc: u8) -> (Engine, UdpSocket) {
+        let (mut eng, drone) = linked_engine(Arc::new(NullSticks));
+        eng.st.pad_connected = false;
+        eng.link.last_rx_at = Some(Instant::now());
+        let mut osd = osd_with(true, 20, 14);
+        osd.lat = 0.001 + metres / 111_195.0;
+        osd.lon = 0.001;
+        let home = eng.st.home.as_mut().unwrap();
+        (home.lat, home.lon) = (0.001, 0.001);
+        eng.st.osd = Some(osd);
+        let batt = eng.st.batt.as_mut().unwrap();
+        (batt.soc, batt.full_mah, batt.current_ma) = (soc, 1435, -4800);
+        eng.sh.controls.lock().unwrap().batt_land_soc = 12;
+        (eng, drone)
+    }
+
+    /// One tick of the engine `dt` seconds later, always with fresh telemetry.
+    fn tick(eng: &mut Engine, dt: f64) {
+        let now = Instant::now();
+        eng.st.homeward_at = Some(now - Duration::from_secs_f64(dt));
+        (eng.st.osd_at, eng.st.batt_at) = (Some(now), Some(now));
+        eng.link.drone_next = eng.link.seq;
+        eng.diagnostics(Instant::now());
+        eng.process_pending_actions(Instant::now());
+    }
+
+    fn drone_says_home(eng: &mut Engine, on: bool) {
+        let osd = eng.st.osd.as_mut().unwrap();
+        (osd.flyc_state, osd.gohome_state) = if on { (FLYC_GO_HOME, 4) } else { (0x06, 0) };
+    }
+
+    #[test]
+    fn a_low_battery_counts_down_and_goes_home() {
+        let (mut eng, drone) = away_from_home(18.0, 40);
+        tick(&mut eng, 0.5);
+        assert_eq!(eng.st.home_warning, None);
+        let way = eng.snapshot_now().way_home;
+        let turn = way.plan.unwrap().turn_at_pct;
+        assert!(turn > 12.0 && !way.going, "{turn}");
+        eng.st.batt.as_mut().unwrap().soc = turn as u8;
+        tick(&mut eng, 0.5);
+        assert!(eng.snapshot_now().way_home.countdown_s.is_some());
+        assert_eq!(count_cmd(&drain_sent(&drone), 0x03, 0x2A, None), 0);
+        for _ in 0..12 {
+            tick(&mut eng, 1.0);
+        }
+        assert_eq!(count_cmd(&drain_sent(&drone), 0x03, 0x2A, Some(GOHOME)), 1);
+        assert!(eng.st.going_home.is_some() && !eng.st.landing_active);
+    }
+
+    #[test]
+    fn the_pilot_can_say_no_to_the_countdown() {
+        let (mut eng, drone) = away_from_home(18.0, 14);
+        tick(&mut eng, 0.5);
+        assert!(eng.st.homeward.countdown().is_some());
+        eng.sh
+            .controls
+            .lock()
+            .unwrap()
+            .pending
+            .push(Action::StopHome);
+        for _ in 0..14 {
+            tick(&mut eng, 1.0);
+        }
+        // It was not on its way: nothing to tell the drone.
+        assert_eq!(count_cmd(&drain_sent(&drone), 0x03, 0x2A, None), 0);
+        eng.st.batt.as_mut().unwrap().soc = 12;
+        tick(&mut eng, 0.5);
+        assert!(eng.st.landing_active, "the fixed limit stays");
+    }
+
+    #[test]
+    fn twelve_percent_does_not_cut_a_return_but_lands_everything_else() {
+        let (mut eng, _drone) = away_from_home(8.0, 30);
+        eng.sh.controls.lock().unwrap().pending.push(Action::GoHome);
+        tick(&mut eng, 0.1);
+        drone_says_home(&mut eng, true);
+        eng.st.batt.as_mut().unwrap().soc = 12;
+        tick(&mut eng, 0.1);
+        assert!(!eng.st.landing_active, "the charge carries the way");
+        // Old numbers: the fixed limit.
+        eng.st.home.as_mut().unwrap().homepoint_set = false;
+        tick(&mut eng, 0.1);
+        assert!(eng.st.landing_active);
+
+        // Asked, but the drone never says that it flies home: that is no return.
+        let (mut eng, _drone) = away_from_home(8.0, 12);
+        eng.st.going_home = Some(GoingHome {
+            asked: Instant::now(),
+            confirmed: false,
+            released: false,
+        });
+        tick(&mut eng, 0.1);
+        assert!(eng.st.landing_active);
+    }
+
+    #[test]
+    fn a_drone_that_does_not_go_home_is_the_pilots_again() {
+        let (mut eng, _drone) = away_from_home(18.0, 60);
+        eng.sh.controls.lock().unwrap().pending.push(Action::GoHome);
+        tick(&mut eng, 0.1);
+        eng.sh.keyboard.set([0.; 5]);
+        assert_eq!(send_keyboard(&mut eng, 0.), NEUTRAL_STICKS);
+        eng.st.going_home.as_mut().unwrap().asked = Instant::now() - Duration::from_secs(5);
+        tick(&mut eng, 0.1);
+        assert!(eng.st.going_home.is_none());
+        assert!(eng.st.status_text.contains("no ha empezado a volver"));
+        assert_ne!(send_keyboard(&mut eng, 1.), NEUTRAL_STICKS);
+    }
+
+    #[test]
+    fn a_stick_let_go_and_pushed_again_takes_over_from_the_return() {
+        let (mut eng, drone) = away_from_home(18.0, 60);
+        assert_ne!(send_keyboard(&mut eng, 1.), NEUTRAL_STICKS);
+        eng.sh.controls.lock().unwrap().pending.push(Action::GoHome);
+        tick(&mut eng, 0.1);
+        drone_says_home(&mut eng, true);
+        tick(&mut eng, 0.1);
+        drain_sent(&drone);
+        // Still held from before: that is not a wish to take over.
+        assert_eq!(send_keyboard(&mut eng, 1.), NEUTRAL_STICKS);
+        assert_eq!(count_cmd(&drain_sent(&drone), 0x03, 0x2A, None), 0);
+        send_keyboard(&mut eng, 0.);
+        send_keyboard(&mut eng, 1.);
+        assert_eq!(
+            count_cmd(&drain_sent(&drone), 0x03, 0x2A, Some(DROP_GOHOME)),
+            1
+        );
+        assert_ne!(send_keyboard(&mut eng, 1.), NEUTRAL_STICKS);
+        // The drone has not heard: asked again, and the sticks stay the pilot's.
+        eng.st.home_stopped = Some(Instant::now() - Duration::from_secs(2));
+        tick(&mut eng, 0.1);
+        assert_eq!(
+            count_cmd(&drain_sent(&drone), 0x03, 0x2A, Some(DROP_GOHOME)),
+            1
+        );
+        assert_ne!(send_keyboard(&mut eng, 1.), NEUTRAL_STICKS);
+    }
+
+    #[test]
+    fn a_silent_link_does_not_turn_a_return_into_a_descent() {
+        for homing in [true, false] {
+            let (mut eng, _drone) = away_from_home(18.0, 60);
+            drone_says_home(&mut eng, homing);
+            eng.link.last_rx_at = Some(Instant::now() - Duration::from_secs(9));
+            eng.compute_controls();
+            assert_eq!(eng.st.landing_active, !homing);
+        }
+    }
+
+    #[test]
+    fn too_far_or_a_weak_signal_brings_it_home() {
+        let (mut eng, drone) = away_from_home(41.0, 90);
+        tick(&mut eng, 0.1);
+        assert_eq!(count_cmd(&drain_sent(&drone), 0x03, 0x2A, Some(GOHOME)), 1);
+        let (mut eng, drone) = away_from_home(15.0, 90);
+        eng.sh.controls.lock().unwrap().weak_signal = true;
+        for _ in 0..4 {
+            tick(&mut eng, 1.0);
+        }
+        assert_eq!(count_cmd(&drain_sent(&drone), 0x03, 0x2A, Some(GOHOME)), 1);
+        // Safe mode, or no home point: it stays where it is.
+        for safe in [true, false] {
+            let (mut eng, drone) = away_from_home(41.0, 90);
+            if safe {
+                eng.sh.controls.lock().unwrap().dry = true;
+            } else {
+                eng.st.home = None;
+            }
+            tick(&mut eng, 1.0);
+            assert_eq!(count_cmd(&drain_sent(&drone), 0x03, 0x2A, None), 0);
+        }
+    }
+
+    #[test]
+    fn landing_leaves_the_way_home_first() {
+        let (mut eng, drone) = away_from_home(18.0, 60);
+        drone_says_home(&mut eng, true);
+        eng.request_land_internal();
+        eng.process_pending_actions(Instant::now());
+        assert!(eng.st.landing_active);
+        assert_eq!(
+            count_cmd(&drain_sent(&drone), 0x03, 0x2A, Some(DROP_GOHOME)),
+            1
+        );
+        assert_eq!(eng.compute_controls().0, THROTTLE_MIN_STICKS);
     }
 
     /// Un RECHAZO del dron no se reintenta. Fue el bug real del 9-dic: el FC

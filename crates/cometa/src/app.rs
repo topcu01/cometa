@@ -262,6 +262,7 @@ impl DemoState {
             geofence_alt_m: settings.geofence_alt_m,
             geofence_dist_m: settings.geofence_dist_m,
             geofence_land: settings.geofence_land,
+            home: settings.home_rules(),
         }
     }
 }

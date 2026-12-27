@@ -277,6 +277,10 @@ mod tests {
             geofence_alt_m: 120.,
             geofence_dist_m: 500.,
             geofence_land: false,
+            home: cometa_core::homeward::Rules {
+                auto: false,
+                ..Default::default()
+            },
         };
         let run = Run::new(Task::Search, SearchArea::FULL, start.clone(), &cfg);
         assert_eq!((run.end, run.passes), (Some(End::Complete), Some((5, 5))));

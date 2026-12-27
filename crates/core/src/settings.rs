@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::detect::{DetectMode, FaunaModel, RATE_HZ};
+use crate::homeward::Rules;
 
 /// Mid-stick setting for Betaflight over MSP. CRSF uses manual rate control.
 pub const HOVER_THROTTLE_DEFAULT: f64 = 0.35;
@@ -19,7 +20,7 @@ pub const CRSF_BAUDS: [u32; 3] = [crate::crsf::BAUD_DEFAULT, 115_200, crate::crs
 
 /// Lowest, highest and step of every number a person can change. The same for a
 /// file edited by hand, for a flight profile and for the interface.
-pub const LIMITS: [(&str, [f64; 3]); 12] = [
+pub const LIMITS: [(&str, [f64; 3]); 15] = [
     ("gain", [0.1, 1.0, 0.05]),
     ("expo", [0.0, 0.6, 0.05]),
     ("deadzone", [0.03, 0.25, 0.01]),
@@ -30,6 +31,9 @@ pub const LIMITS: [(&str, [f64; 3]); 12] = [
     ("batt_land_soc", [5.0, 40.0, 1.0]),
     ("geofence_alt_m", [10.0, 120.0, 5.0]),
     ("geofence_dist_m", [10.0, 200.0, 5.0]),
+    ("home_reserve_pct", [5.0, 40.0, 1.0]),
+    ("home_factor", [1.0, 3.0, 0.1]),
+    ("home_dist_m", [15.0, 200.0, 5.0]),
     ("gps_takeoff_min", [0.0, 20.0, 1.0]),
     ("gps_stable_s", [0.0, 120.0, 5.0]),
     ("detect_conf", [0.05, 0.95, 0.05]),
@@ -82,6 +86,14 @@ pub struct Settings {
     pub geofence_alt_m: f64,
     pub geofence_dist_m: f64,
     pub geofence_land: bool,
+    /// The Neo turns back by itself: low charge, too far or a weak link.
+    pub home_auto: bool,
+    /// Charge left after landing at home.
+    pub home_reserve_pct: f64,
+    /// How much more than calculated the way home may cost.
+    pub home_factor: f64,
+    /// Farther than this it turns back.
+    pub home_dist_m: f64,
     /// GPS mínimo para despegar (checklist F1.9: 12 sat estables).
     pub gps_takeoff_min: u8,
     /// Ventana de estabilidad GPS en segundos antes del despegue.
@@ -350,6 +362,17 @@ impl LlmProvider {
     }
 }
 
+impl Settings {
+    pub fn home_rules(&self) -> Rules {
+        Rules {
+            auto: self.home_auto,
+            reserve_pct: self.home_reserve_pct,
+            factor: self.home_factor,
+            max_distance_m: self.home_dist_m,
+        }
+    }
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -364,6 +387,10 @@ impl Default for Settings {
             geofence_alt_m: 60.0,
             geofence_dist_m: 60.0,
             geofence_land: false,
+            home_auto: Rules::DEFAULT.auto,
+            home_reserve_pct: Rules::DEFAULT.reserve_pct,
+            home_factor: Rules::DEFAULT.factor,
+            home_dist_m: Rules::DEFAULT.max_distance_m,
             gps_takeoff_min: 12,
             gps_stable_s: 10.0,
             allow_no_gps_flight: false,
@@ -666,6 +693,7 @@ impl Settings {
         data.invert_pitch = getb("invert_pitch", false);
         data.invert_roll = getb("invert_roll", false);
         data.geofence_land = getb("geofence_land", false);
+        data.home_auto = getb("home_auto", true);
         data.performance = obj
             .get("performance")
             .and_then(|x| serde_json::from_value(x.clone()).ok())
@@ -688,6 +716,21 @@ impl Settings {
             .unwrap_or_default();
         data.geofence_alt_m = within("geofence_alt_m", getf("geofence_alt_m", 60.0));
         data.geofence_dist_m = within("geofence_dist_m", getf("geofence_dist_m", 60.0));
+        for (key, field, usual) in [
+            (
+                "home_reserve_pct",
+                &mut data.home_reserve_pct,
+                Rules::DEFAULT.reserve_pct,
+            ),
+            ("home_factor", &mut data.home_factor, Rules::DEFAULT.factor),
+            (
+                "home_dist_m",
+                &mut data.home_dist_m,
+                Rules::DEFAULT.max_distance_m,
+            ),
+        ] {
+            *field = within(key, getf(key, usual));
+        }
         data.deadzone = within("deadzone", getf("deadzone", 0.08));
         data.hover_throttle = within(
             "hover_throttle",
@@ -1296,6 +1339,10 @@ mod tests {
             geofence_alt_m: 45.0,
             geofence_dist_m: 90.0,
             geofence_land: true,
+            home_auto: false,
+            home_reserve_pct: 15.0,
+            home_factor: 1.5,
+            home_dist_m: 30.0,
             gps_takeoff_min: 8,
             gps_stable_s: 5.0,
             allow_no_gps_flight: false,

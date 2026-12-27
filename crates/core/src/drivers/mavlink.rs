@@ -641,6 +641,8 @@ impl MavlinkSession {
             geofence_alt_m: s.geofence_alt_m,
             geofence_dist_m: s.geofence_dist_m,
             geofence_land: s.geofence_land,
+            home: s.home_rules(),
+            weak_signal: false,
             gps_takeoff_min: s.gps_takeoff_min,
             gps_stable_s: s.gps_stable_s,
             allow_no_gps_flight: s.allow_no_gps_flight,

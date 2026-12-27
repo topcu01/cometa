@@ -38,6 +38,7 @@ pub mod flight;
 pub use drivers::neo::firefight;
 pub mod forest;
 pub mod gamepad;
+pub mod homeward;
 pub mod legion_hid;
 pub mod link_health;
 pub mod llm;

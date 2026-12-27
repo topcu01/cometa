@@ -24,6 +24,10 @@ const CFG: SimConfig = SimConfig {
     geofence_alt_m: 60.,
     geofence_dist_m: 60.,
     geofence_land: false,
+    home: cometa_core::homeward::Rules {
+        auto: false,
+        ..cometa_core::homeward::Rules::DEFAULT
+    },
 };
 
 // Acceptance envelope fixed before the run, for the bundled clearing only:

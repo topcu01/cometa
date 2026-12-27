@@ -170,6 +170,8 @@ impl CrsfSession {
             geofence_alt_m: cfg.settings.geofence_alt_m,
             geofence_dist_m: cfg.settings.geofence_dist_m,
             geofence_land: cfg.settings.geofence_land,
+            home: cfg.settings.home_rules(),
+            weak_signal: false,
             gps_takeoff_min: cfg.settings.gps_takeoff_min,
             gps_stable_s: cfg.settings.gps_stable_s,
             allow_no_gps_flight: cfg.settings.allow_no_gps_flight,

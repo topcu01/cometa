@@ -24,6 +24,8 @@ mod flight_report_tests {
                 geofence_alt_m: 60.0,
                 geofence_dist_m: 60.0,
                 geofence_land: false,
+                home: crate::homeward::Rules::DEFAULT,
+                weak_signal: false,
                 gps_takeoff_min: 12,
                 gps_stable_s: 10.0,
                 allow_no_gps_flight: false,

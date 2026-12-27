@@ -384,6 +384,10 @@ mod tests {
         geofence_alt_m: 60.0,
         geofence_dist_m: 60.0,
         geofence_land: false,
+        home: crate::homeward::Rules {
+            auto: false,
+            ..crate::homeward::Rules::DEFAULT
+        },
     };
 
     fn scene() -> Sim {

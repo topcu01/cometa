@@ -8,6 +8,7 @@
 //! own surfaces, for both the camera and the contact response.
 //! `step` takes the elapsed time, so tests fly it with fixed steps.
 
+use crate::homeward::{Homeward, Order, Reading, Rules, Situation};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -417,6 +418,7 @@ pub struct SimConfig {
     pub geofence_alt_m: f64,
     pub geofence_dist_m: f64,
     pub geofence_land: bool,
+    pub home: Rules,
 }
 
 /// Something the pilot should hear about (the app shows it as a toast).
@@ -532,6 +534,10 @@ pub struct Sim {
     rth_alt: f64,
     gohome_state: u8,
     batt_cancel_soc: Option<f64>,
+    homeward: Homeward,
+    /// How much faster than a new one the battery empties, and how much more wind.
+    wear: f64,
+    gale: f64,
     geo_cancelled: bool,
     ceiling_warned: bool,
     flew: bool,
@@ -620,6 +626,9 @@ impl Sim {
             rth_alt: RTH_ALT,
             gohome_state: 0,
             batt_cancel_soc: None,
+            homeward: Homeward::default(),
+            wear: 1.0,
+            gale: 1.0,
             geo_cancelled: false,
             ceiling_warned: false,
             flew: flying,
@@ -893,18 +902,7 @@ impl Sim {
                 ));
             }
             Command::GoHome if matches!(self.phase, Phase::Flying | Phase::Landing) => {
-                // Close to home it comes back at the height it has; farther, at 30 m, but
-                // never above the geofence height (as DJI caps it at the altitude limit).
-                let far = self.pos[0].hypot(self.pos[1]) > 15.0;
-                let fence = cfg.geofence_alt_m.clamp(10.0, 120.0);
-                self.rth_alt = if self.pos[2] > fence {
-                    fence
-                } else if far {
-                    self.pos[2].max(RTH_ALT.min(fence))
-                } else {
-                    // Downhill of home the current height can be under its ground.
-                    self.pos[2].max(CLEARANCE)
-                };
+                self.rth_alt = self.return_height(cfg);
                 // Asking for home during a battery landing counts as cancelling it once.
                 if self.phase == Phase::Landing && self.reason == Reason::Battery {
                     self.batt_cancel_soc = Some(self.soc);
@@ -999,7 +997,7 @@ impl Sim {
             return;
         }
         self.flight_s += h;
-        self.safety(cfg, i, notes);
+        self.safety(h, cfg, i, notes);
         let agl = self.pos[2] - self.landing_surface();
         self.update_wind_shadow();
         let manual = self.profile == SimProfile::MeteorElrs;
@@ -1216,7 +1214,7 @@ impl Sim {
         }
         self.flight_s += h;
         self.tick_gimbal(h, i);
-        self.safety(cfg, i, notes);
+        self.safety(h, cfg, i, notes);
         let thr = self.throttle_stick(cfg, i);
         let (sy, cy) = self.yaw.to_radians().sin_cos();
         let stick = |scale: f64| {
@@ -1365,7 +1363,7 @@ impl Sim {
     }
 
     /// Battery and geofence rules of the engine, plus cancelling a landing with throttle.
-    fn safety(&mut self, cfg: &SimConfig, i: &SimInput, notes: &mut Vec<Note>) {
+    fn safety(&mut self, h: f64, cfg: &SimConfig, i: &SimInput, notes: &mut Vec<Note>) {
         if self.phase == Phase::Landing {
             let limit = match self.reason {
                 Reason::Battery | Reason::Geofence => 0.25,
@@ -1399,10 +1397,36 @@ impl Sim {
             return;
         }
         let cruising = matches!(self.phase, Phase::Flying | Phase::GoingHome);
-        if cruising && self.batt_cancel_soc.is_none() && self.soc <= f64::from(cfg.batt_land_soc) {
-            self.start_landing(Reason::Battery);
-            notes.push(Note::warn("Aterrizando · Batería baja"));
-            return;
+        let reading = (self.gps && !self.workshop).then(|| self.reading(cfg, i));
+        self.homeward.observe(h, reading.as_ref());
+        let situation = Situation {
+            flying: cruising,
+            homing: self.phase == Phase::GoingHome,
+            can_home: self.phase == Phase::Flying,
+            weak_link: false,
+            soc: Some(self.soc),
+            land_soc: f64::from(cfg.batt_land_soc),
+        };
+        // There is no radio here to lose: only the charge brings it home.
+        let rules = Rules {
+            max_distance_m: f64::INFINITY,
+            ..cfg.home
+        };
+        match self
+            .homeward
+            .decide(h, &situation, reading.as_ref(), &rules)
+        {
+            Order::Land if self.batt_cancel_soc.is_none() => {
+                self.start_landing(Reason::Battery);
+                notes.push(Note::warn("Aterrizando · Batería baja"));
+                return;
+            }
+            Order::Home(_) => {
+                self.command(Command::GoHome, cfg);
+                notes.push(Note::warn("Vuelve a casa · Batería justa para volver"));
+                return;
+            }
+            _ => {}
         }
         // Height is watched always; distance needs GPS and a home point (as in the engine).
         // The app says the way back; here only the landing the pilot asked for.
@@ -1419,6 +1443,39 @@ impl Sim {
             self.geo_cancelled = true;
             self.start_landing(Reason::Geofence);
             notes.push(Note::warn("Aterrizando · Fuera de la geocerca"));
+        }
+    }
+
+    /// The height it flies home at. Close to home, the one it has; farther, 30 m, but never
+    /// above the geofence height (as DJI caps it at the altitude limit).
+    fn return_height(&self, cfg: &SimConfig) -> f64 {
+        let far = self.pos[0].hypot(self.pos[1]) > 15.0;
+        let fence = cfg.geofence_alt_m.clamp(10.0, 120.0);
+        if self.pos[2] > fence {
+            fence
+        } else if far {
+            self.pos[2].max(RTH_ALT.min(fence))
+        } else {
+            // Downhill of home the current height can be under its ground.
+            self.pos[2].max(CLEARANCE)
+        }
+    }
+
+    fn reading(&self, cfg: &SimConfig, i: &SimInput) -> Reading {
+        let full_mah = 1435.0;
+        let hover_ma = full_mah * 3600.0 / ENDURANCE_S;
+        Reading {
+            soc: self.soc,
+            current_ma: hover_ma * (self.assisted_load / 0.46).powi(2),
+            full_mah,
+            distance_m: self.pos[0].hypot(self.pos[1]),
+            height_m: self.pos[2],
+            return_height_m: self.return_height(cfg),
+            speed_ms: self.vel[0].hypot(self.vel[1]),
+            cruising: match self.phase {
+                Phase::GoingHome => self.gohome_state == 4,
+                _ => i.roll.hypot(i.pitch) > 0.5 * cfg.gain,
+            },
         }
     }
 
@@ -1589,7 +1646,7 @@ impl Sim {
         if self.profile.is_whoop() {
             self.motors.assist(h, effort / G, &mut self.soc, notes);
         } else {
-            self.soc = (self.soc - h * load * 100.0 / ENDURANCE_S).max(0.0);
+            self.soc = (self.soc - h * load * self.wear * 100.0 / ENDURANCE_S).max(0.0);
         }
     }
 
@@ -1704,7 +1761,7 @@ impl Sim {
             let shelter = self.wind_shadow.map_or(0., |(_, value)| value);
             (0.10 + 0.90 * (1.0 - (-agl / 7.0).exp())) * (1. - shelter)
         } else {
-            1.0
+            self.gale
         };
         [
             (WIND[0] + along * de + across * dn) * scale,
@@ -3229,6 +3286,10 @@ mod tests {
             geofence_alt_m: 60.0,
             geofence_dist_m: 60.0,
             geofence_land: false,
+            home: Rules {
+                auto: false,
+                ..Rules::DEFAULT
+            },
         }
     }
 
@@ -3253,6 +3314,60 @@ mod tests {
             o.height_m = 0.0;
         }
         s
+    }
+
+    /// (charge when it turned back, charge landed, metres from home)
+    fn low_charge(distance: f64, wear: f64, gale: f64, reserve: f64) -> (f64, f64, f64) {
+        let mut c = cfg();
+        c.batt_land_soc = 12;
+        c.home = Rules {
+            reserve_pct: reserve,
+            ..Rules::DEFAULT
+        };
+        let mut sim = Sim::new(&demo_snapshot());
+        (sim.wear, sim.gale) = (wear, gale);
+        // Downwind of home, so that the way back is against the wind.
+        let wind = WIND[0].hypot(WIND[1]);
+        sim.pos = [
+            WIND[0] / wind * distance,
+            WIND[1] / wind * distance,
+            sim.pos[2].max(12.0),
+        ];
+        sim.soc = 45.0;
+        sim.engaged = true;
+        let mut turned = 0.0;
+        for _ in 0..24_000 {
+            let before = sim.soc;
+            fly(&mut sim, 0.05, &SimInput::neutral(), &c);
+            if turned == 0.0 && sim.phase == Phase::GoingHome {
+                turned = before;
+            }
+            if !sim.airborne() || sim.crashed() {
+                break;
+            }
+        }
+        assert!(!sim.crashed(), "crashed");
+        (turned, sim.soc, sim.pos[0].hypot(sim.pos[1]))
+    }
+
+    #[test]
+    fn it_lands_at_home_with_the_reserve_left_whatever_the_wind_and_the_battery() {
+        for reserve in [10.0, 20.0] {
+            for distance in [5.0, 18.0, 50.0, 120.0] {
+                for wear in [1.0, 1.7] {
+                    for gale in [0.0, 1.0, 2.5] {
+                        let (turned, left, off) = low_charge(distance, wear, gale, reserve);
+                        let case = format!(
+                            "reserve={reserve} distance={distance} wear={wear} gale={gale}: \
+                             turned={turned:.1} left={left:.1} off={off:.1}"
+                        );
+                        println!("{case}");
+                        assert!(turned > 12.0 && off < 3.0 && left >= reserve, "{case}");
+                        assert!(left < reserve + 15.0, "far too early: {case}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]
