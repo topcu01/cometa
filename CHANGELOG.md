@@ -2,6 +2,14 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) · versión 2.3.0.
 
+## Unreleased
+
+- **Turkish.** The whole interface is now in Turkish too: choose **Türkçe** in Settings or leave the system language. It writes 12,5 m and %12, the assistant understands questions about weather, airspace, traffic and the last flight, and spoken flight orders are refused as in the other languages. The PDF report stays in English, because its built-in font has no ğ, ş or ı.
+- **The town search finds “İstanbul” with a capital İ.** Until now any name typed with that letter gave no result.
+
+- **Turco.** Toda la interfaz está ahora también en turco: elige **Türkçe** en Ajustes o deja el idioma del sistema. Escribe 12,5 m y %12, el asistente entiende las preguntas sobre el tiempo, el espacio aéreo, el tráfico y el último vuelo, y las órdenes de vuelo habladas se rechazan como en los demás idiomas. El informe PDF sigue en inglés, porque su letra integrada no tiene ğ, ş ni ı.
+- **El buscador de pueblos encuentra «İstanbul» con İ mayúscula.** Hasta ahora, un nombre escrito con esa letra no daba ningún resultado.
+
 ## [2.3.0] — 2026-12-26
 
 ### A simulator with weight, wind and crashes

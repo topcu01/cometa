@@ -6,7 +6,7 @@ use std::sync::{
     OnceLock,
 };
 
-pub(crate) const LANGS: [(&str, &str); 7] = [
+pub(crate) const LANGS: [(&str, &str); 8] = [
     ("es", "Español"),
     ("en", "English"),
     ("fr", "Français"),
@@ -14,13 +14,14 @@ pub(crate) const LANGS: [(&str, &str); 7] = [
     ("ru", "Русский"),
     ("ca", "Català"),
     ("zh", "简体中文"),
+    ("tr", "Türkçe"),
 ];
 const UI: &str = include_str!("../assets/i18n/ui.tsv");
 static LANGUAGE: AtomicUsize = AtomicUsize::new(0);
 const SYSTEM: usize = LANGS.len();
 static PREFERENCE: AtomicUsize = AtomicUsize::new(SYSTEM);
 
-type Row = [&'static str; 7];
+type Row = [&'static str; 8];
 struct Catalog {
     strings: HashMap<&'static str, Row>,
     templates: Vec<(Vec<&'static str>, Row)>,
@@ -320,7 +321,7 @@ fn translate(source: &str, lang: usize) -> std::borrow::Cow<'_, str> {
 
 /// Eight-point compass direction in the interface language.
 pub fn compass(deg: f64) -> &'static str {
-    const POINTS: [[&str; 8]; 7] = [
+    const POINTS: [[&str; 8]; 8] = [
         ["N", "NE", "E", "SE", "S", "SO", "O", "NO"],
         ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
         ["N", "NE", "E", "SE", "S", "SO", "O", "NO"],
@@ -328,6 +329,7 @@ pub fn compass(deg: f64) -> &'static str {
         ["С", "СВ", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ"],
         ["N", "NE", "E", "SE", "S", "SO", "O", "NO"],
         ["北", "东北", "东", "东南", "南", "西南", "西", "西北"],
+        ["K", "KD", "D", "GD", "G", "GB", "B", "KB"],
     ];
     let lang = LANGUAGE.load(Ordering::Relaxed).min(POINTS.len() - 1);
     POINTS[lang][((deg + 22.5).rem_euclid(360.) / 45.) as usize % 8]
@@ -525,6 +527,7 @@ mod tests {
         }
         assert_eq!(index_of("zh-CN"), Some(6));
         assert_eq!(index_of("ca_ES"), Some(5));
+        assert_eq!(index_of("tr_TR.UTF-8"), Some(7));
         assert_eq!(index_of("unknown"), None);
         // Primer arranque: el locale del sistema decide; lo que no hablamos es inglés.
         assert_eq!(index_of("en_US"), Some(1));

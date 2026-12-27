@@ -12,7 +12,7 @@ const APP = process.env.COMETA_UI && new URL(process.env.COMETA_UI)
 
 /** The language files of the app, as the core serves them: Spanish text to translation. */
 function catalog(lang: string): Record<string, string> {
-  const column = ['es', 'en', 'fr', 'de', 'ru', 'ca', 'zh'].indexOf(lang)
+  const column = ['es', 'en', 'fr', 'de', 'ru', 'ca', 'zh', 'tr'].indexOf(lang)
   const folder = `${CRATE}/assets/i18n/`
   const rows = readdirSync(folder).flatMap((file) => readFileSync(folder + file, 'utf8').split('\n'))
   return Object.fromEntries(rows.map((row) => row.split('\t')).map((cells) => [cells[0], cells[column]]))

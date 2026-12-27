@@ -1,4 +1,4 @@
-// Every screen with pretend data, in the seven languages and at five sizes:
+// Every screen with pretend data, in the eight languages and at five sizes:
 // nothing cut, covered or outside, no control without a name and no errors.
 // And the colors of the video, painted by the graphics card, are the exact ones.
 //   pnpm screens [640x400] [text in the address | whole addresses, as in the list below]
@@ -7,7 +7,7 @@ import { openChrome, PROBE, READY } from './chrome.mjs'
 
 // The first one is the smallest page there is: a handheld with the largest text.
 const SIZES = ['640x400', '800x500', '960x600', '1280x800', '1920x1080']
-const LANGUAGES = ['es', 'en', 'fr', 'de', 'ru', 'ca', 'zh']
+const LANGUAGES = ['es', 'en', 'fr', 'de', 'ru', 'ca', 'zh', 'tr']
 const SCREENS = [
   'flying',
   'ground',

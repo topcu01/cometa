@@ -26,7 +26,7 @@ The built page is committed, so you only need Node 24 and pnpm to change `ui/`. 
 cd ui
 pnpm install --frozen-lockfile
 pnpm check && pnpm test && pnpm build
-pnpm screens      # every screen in seven languages; needs Chrome
+pnpm screens      # every screen in eight languages; needs Chrome
 ```
 
 On a Mac, `scripts/verify.sh` runs everything above plus the FFmpeg-free core, a release build, the self-test and the demo window. The [flight review check](docs/flight-review.md) needs FFprobe and FFmpeg with libx264 and libx265; on Windows use `py -3`.
@@ -34,7 +34,7 @@ On a Mac, `scripts/verify.sh` runs everything above plus the FFmpeg-free core, a
 ## Pull requests
 
 - Keep changes small and focused. Code, comments and commits in English, as `type(scope): description`.
-- User-facing text is plain Spanish inside `t('…')`, with the other six languages in `crates/cometa/assets/i18n/ui.tsv`.
+- User-facing text is plain Spanish inside `t('…')`, with the other seven languages in `crates/cometa/assets/i18n/ui.tsv`.
 - Discuss new dependencies first, and add their licence to [THIRD-PARTY.md](THIRD-PARTY.md). Don’t commit model weights.
 - No personal data: user paths, network names, keys, real coordinates, or captures showing them.
 - Update the documentation and [CHANGELOG.md](CHANGELOG.md) for anything users see. The code wins over the documents.
@@ -81,7 +81,7 @@ La página compilada va en el repositorio: solo necesitas Node 24 y pnpm si camb
 cd ui
 pnpm install --frozen-lockfile
 pnpm check && pnpm test && pnpm build
-pnpm screens      # todas las pantallas en siete idiomas; necesita Chrome
+pnpm screens      # todas las pantallas en ocho idiomas; necesita Chrome
 ```
 
 En Mac, `scripts/verify.sh` hace todo lo anterior y además prueba el núcleo sin FFmpeg, compila en release, pasa el autodiagnóstico y abre la demo. La [prueba de revisión de vuelos](docs/flight-review.md) necesita FFprobe y FFmpeg con libx264 y libx265; en Windows usa `py -3`.
@@ -89,7 +89,7 @@ En Mac, `scripts/verify.sh` hace todo lo anterior y además prueba el núcleo si
 ## Enviar cambios
 
 - Cambios pequeños y de una sola cosa. Código, comentarios y commits en inglés, con la forma `tipo(ámbito): descripción`.
-- El texto que ve el usuario, en español llano dentro de `t('…')`, con los otros seis idiomas en `crates/cometa/assets/i18n/ui.tsv`.
+- El texto que ve el usuario, en español llano dentro de `t('…')`, con los otros siete idiomas en `crates/cometa/assets/i18n/ui.tsv`.
 - Las dependencias nuevas se hablan antes y su licencia va a [THIRD-PARTY.md](THIRD-PARTY.md). No subas pesos de modelos.
 - Nada de datos personales: rutas de usuario, nombres de red, claves, coordenadas reales ni capturas con ellos.
 - Actualiza la documentación y el [CHANGELOG.md](CHANGELOG.md) si se ve. Si un documento y el código no coinciden, manda el código.

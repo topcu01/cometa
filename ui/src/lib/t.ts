@@ -8,6 +8,7 @@ export const LANGUAGES = {
   ru: 'Русский',
   ca: 'Català',
   zh: '简体中文',
+  tr: 'Türkçe',
 } as const
 export type Lang = keyof typeof LANGUAGES
 

@@ -3,7 +3,7 @@ import { Chart, type Line, type Point } from '../kit/Chart'
 import { Button, Segmented } from '../kit/controls'
 import { item, Rows } from '../kit/lists'
 import { Dialog } from '../kit/overlay'
-import { clock, cx, figure, meters } from '../lib/format'
+import { clock, cx, figure, inPercent, meters } from '../lib/format'
 import { t } from '../lib/t'
 import { type Data, type Film, seek } from './types'
 
@@ -131,7 +131,7 @@ function Values({ data, at, onClose }: { data: Data; at: number; onClose: () => 
             <span class="text-left">{clock(row[0])}</span>
             <span>{row[1] == null ? figure(null) : `${figure(row[1], 1)} m`}</span>
             <span>{row[2] == null ? figure(null) : `${figure(row[2], 1)} m/s`}</span>
-            <span>{row[3] == null ? figure(null) : `${figure(row[3])} %`}</span>
+            <span>{row[3] == null ? figure(null) : inPercent(figure(row[3]))}</span>
             <span>{row[4] == null ? figure(null) : `${figure(row[4])} ms`}</span>
             <span>{meters(row[5])}</span>
             {ground && <span>{meters(row[8])}</span>}
