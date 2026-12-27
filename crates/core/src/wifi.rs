@@ -746,7 +746,7 @@ impl Default for WifiOptions {
     }
 }
 
-/// Conexión Wi-Fi gestionada (Windows/netsh, macOS/networksetup o manual --no-wifi).
+/// Conexión Wi-Fi gestionada (Windows/netsh, macOS/networksetup, Linux/NetworkManager o manual --no-wifi).
 pub struct WifiConnection {
     kind: Mutex<Kind>,
     pub local_ip: Option<String>,
@@ -756,6 +756,8 @@ enum Kind {
     Manual,
     Windows(WindowsState),
     Mac(MacState),
+    #[cfg(target_os = "linux")]
+    Linux(crate::networkmanager::Link),
 }
 
 struct WindowsState {
@@ -1292,6 +1294,8 @@ impl WifiConnection {
                     }
                 }
             }
+            #[cfg(target_os = "linux")]
+            Kind::Linux(link) => link.close(),
             Kind::Manual => {}
         }
     }
@@ -1299,9 +1303,23 @@ impl WifiConnection {
     /// Recupera la WLAN gestionada si se perdieron asociación y ruta (sonda RF).
     pub fn rejoin_if_needed(&self, interfaces_output: &str, session_active: bool) {
         let mut kind = self.kind.lock().unwrap();
-        if let Kind::Windows(state) = &mut *kind {
-            windows_rejoin_if_needed(state, interfaces_output, session_active);
+        match &mut *kind {
+            Kind::Windows(state) => {
+                windows_rejoin_if_needed(state, interfaces_output, session_active)
+            }
+            #[cfg(target_os = "linux")]
+            Kind::Linux(link) => link.rejoin_if_needed(session_active),
+            _ => {}
         }
+    }
+
+    /// Signal of a managed link where the system gives it without `netsh`.
+    fn reading(&self) -> Option<WlanLink> {
+        #[cfg(target_os = "linux")]
+        if let Kind::Linux(link) = &*self.kind.lock().unwrap() {
+            return Some(link.reading());
+        }
+        None
     }
 }
 
@@ -1351,6 +1369,26 @@ pub fn connect_wifi(
                 previous_ssid,
                 closed: false,
             })),
+            local_ip: Some(ip),
+        });
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use crate::networkmanager::{Link, SystemManager, DEVICE_ENV};
+        emit_status(&on_status, "Entrando en su Wi-Fi");
+        let wanted = std::env::var(DEVICE_ENV).ok().filter(|v| !v.is_empty());
+        let (link, ip) = Link::connect(
+            Box::new(SystemManager::open()?),
+            wanted.as_deref(),
+            ssid,
+            passphrase,
+            &opts.expected_mac,
+            opts.timeout,
+            &|| subnet_ip(&opts.target_ip),
+            cancel,
+        )?;
+        return Ok(WifiConnection {
+            kind: Mutex::new(Kind::Linux(link)),
             local_ip: Some(ip),
         });
     }
@@ -1595,7 +1633,11 @@ impl Default for WlanLowLatency {
 }
 
 /// `netsh wlan show interfaces` de la sonda RF (3 s; solo Windows; None en el resto).
+/// En Linux no hay texto que leer: la sonda pregunta a la conexión gestionada.
 pub fn wlan_interfaces() -> Option<String> {
+    if cfg!(target_os = "linux") {
+        return Some(String::new());
+    }
     if !cfg!(windows) {
         return None;
     }
@@ -1613,13 +1655,15 @@ pub fn wlan_link_resolve(
     session_active: bool,
     low_latency: &WlanLowLatency,
 ) -> Option<WlanLink> {
+    let mut reading = None;
     if let Some(connection) = managed.lock().unwrap().as_ref() {
         connection.rejoin_if_needed(interfaces, session_active);
+        reading = connection.reading();
     }
     if session_active {
         low_latency.apply();
     }
-    let info = parse_wlan_link(interfaces);
+    let info = reading.unwrap_or_else(|| parse_wlan_link(interfaces));
     if info.signal.is_some() || info.channel.is_some() {
         Some(info)
     } else {

@@ -47,6 +47,8 @@ pub mod mission_plan;
 #[cfg(feature = "ffmpeg")]
 pub mod mp4;
 pub mod mp4_reader;
+#[cfg(target_os = "linux")]
+pub mod networkmanager;
 pub mod padmap;
 pub mod ports;
 pub mod position;

@@ -17,6 +17,7 @@ Cometa se distribuye bajo **GPL-3.0-only** (ver `LICENSE`). Usa este software y 
 - **PMTiles** (MIT o Apache-2.0) para los mapas guardados y **tiny-skia** (BSD de 3 cláusulas) para dibujarlos.
 - **whisper.cpp** (MIT, © The ggml authors), mediante **whisper-rs** (Unlicense), para la voz.
 - **serialport** (MPL-2.0) para los puertos serie.
+- **dbus** (Apache-2.0 o MIT, solo Linux) para hablar con NetworkManager. Ya venía con btleplug.
 - El resto de crates de Rust de `Cargo.lock` (tokio, reqwest, rustls, serde, ort, btleplug, gilrs, mavlink, image, ab_glyph, qrcode, rfd y otros) usan sobre todo MIT o Apache-2.0; algunos, BSD, ISC, Zlib, MPL-2.0, Unicode-3.0, CDLA-Permissive-2.0, Unlicense o WTFPL. `cargo about` genera la lista completa.
 
 ## Bibliotecas incluidas en los paquetes

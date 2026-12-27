@@ -747,6 +747,7 @@ dependencies = [
  "btleplug",
  "bytes",
  "chrono",
+ "dbus",
  "encoding_rs",
  "fast-mvt",
  "ffmpeg-next",

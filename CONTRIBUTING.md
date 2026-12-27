@@ -10,7 +10,7 @@ Rust is pinned in `rust-toolchain.toml`; [rustup](https://rustup.rs) installs it
 
 - **Windows** (the release platform): the `win64-gpl-shared` FFmpeg build pinned in the [build workflow](.github/workflows/build-artifact.yml) and LLVM. Set `FFMPEG_DIR` and `LIBCLANG_PATH`, add FFmpeg’s `bin` to `PATH` and keep its DLLs next to the executable.
 - **macOS**: `brew install ffmpeg pkg-config`.
-- **Linux**: builds, passes the tests and opens the simulator on Arch Linux; other distributions are untested. On Arch: `pacman -S --needed base-devel clang cmake ffmpeg webkit2gtk-4.1 gtk3 alsa-lib systemd-libs dbus`. FFmpeg must be 9.1. There is no automatic drone Wi-Fi (`--no-wifi`).
+- **Linux**: builds, passes the tests and opens the simulator on Arch Linux; other distributions are untested. On Arch: `pacman -S --needed base-devel clang cmake ffmpeg webkit2gtk-4.1 gtk3 alsa-lib systemd-libs dbus`. FFmpeg must be 9.1. The drone’s Wi-Fi needs NetworkManager; without it, join by hand and use `--no-wifi`. With several adapters, `COMETA_WIFI_DEVICE=wlan1` picks one.
 
 ```sh
 cargo fmt --all --check
@@ -65,7 +65,7 @@ La versión de Rust está en `rust-toolchain.toml`; [rustup](https://rustup.rs) 
 
 - **Windows** (la plataforma de las releases): la compilación `win64-gpl-shared` de FFmpeg fijada en el [flujo de compilación](.github/workflows/build-artifact.yml) y LLVM. Define `FFMPEG_DIR` y `LIBCLANG_PATH`, añade el `bin` de FFmpeg al `PATH` y deja sus DLL junto al ejecutable.
 - **macOS**: `brew install ffmpeg pkg-config`.
-- **Linux**: compila, pasa las pruebas y abre el simulador en Arch Linux; otras distribuciones están sin probar. En Arch: `pacman -S --needed base-devel clang cmake ffmpeg webkit2gtk-4.1 gtk3 alsa-lib systemd-libs dbus`. FFmpeg tiene que ser 9.1. No hay Wi-Fi automática del dron (`--no-wifi`).
+- **Linux**: compila, pasa las pruebas y abre el simulador en Arch Linux; otras distribuciones están sin probar. En Arch: `pacman -S --needed base-devel clang cmake ffmpeg webkit2gtk-4.1 gtk3 alsa-lib systemd-libs dbus`. FFmpeg tiene que ser 9.1. La Wi-Fi del dron necesita NetworkManager; sin él, conéctate a mano y usa `--no-wifi`. Con varios adaptadores, `COMETA_WIFI_DEVICE=wlan1` elige uno.
 
 ```sh
 cargo fmt --all --check

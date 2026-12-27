@@ -8,6 +8,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) · versión 
 
 - **Linux: la ventana se abre.** Cometa compilaba en Linux, pero se cerraba al momento con «the underlying handle is not available». La página va ahora dentro de la ventana GTK. Probado con el simulador en una pantalla X virtual; todavía no en Wayland ni con un dron.
 
+- **Linux: Cometa joins the drone’s Wi-Fi by itself**, through NetworkManager. The profile is temporary, only accepts the paired drone and carries nothing but the drone: the default route, DNS, the wired link and a VPN stay as they were. On closing, or if Cometa crashes, the previous network comes back. Tested with simulated radios and a simulated Neo, not with a real drone.
+
+- **Linux: Cometa entra sola en la Wi-Fi del dron**, con NetworkManager. El perfil es temporal, solo acepta el dron emparejado y solo lleva hasta él: la ruta por defecto, el DNS, el cable y una VPN se quedan como estaban. Al cerrar, o si Cometa se cae, vuelve la red anterior. Probado con radios simuladas y un Neo simulado, no con un dron de verdad.
+
 ## [2.3.0] — 2026-12-26
 
 ### A simulator with weight, wind and crashes
