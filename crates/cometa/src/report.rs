@@ -268,14 +268,15 @@ fn figure(n: Option<f64>, digits: usize, unit: &str, code: &str) -> String {
         return "—".into();
     };
     let mut n = format!("{n:.digits$}");
-    if !matches!(code, "en" | "ru" | "zh") {
+    if !matches!(code, "en" | "ru" | "zh" | "tr") {
         n = n.replace('.', ",");
     }
     format!("{n} {unit}")
 }
-/// The built-in Helvetica only has Latin-1: Russian and Chinese stay in English.
+/// The built-in Helvetica only has Latin-1: Russian, Chinese and Turkish (ğ, ş, ı, İ)
+/// stay in English.
 fn pdf_text(source: &str, code: &str) -> String {
-    let code = if matches!(code, "ru" | "zh") {
+    let code = if matches!(code, "ru" | "zh" | "tr") {
         "en"
     } else {
         code
@@ -564,8 +565,8 @@ mod tests {
         assert!(fr.contains("Rapport de vol") && fr.contains("Dur\\351e"));
         assert!(pdf("de").contains("Flugbericht"));
         assert!(pdf("ca").contains("Informe de vol"));
-        // Cyrillic and Chinese cannot be drawn with Helvetica: English, not "----".
-        for code in ["en", "ru", "zh"] {
+        // Cyrillic, Chinese and ğ, ş, ı cannot be drawn with Helvetica: English, not "----".
+        for code in ["en", "ru", "zh", "tr"] {
             let text = pdf(code);
             assert!(
                 text.contains("Flight report") && text.contains("19.0 m"),

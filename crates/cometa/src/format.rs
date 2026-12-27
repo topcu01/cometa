@@ -38,7 +38,15 @@ pub(crate) fn quantity(v: Option<f64>, decimals: usize, unit: &str) -> String {
     if !matches!(crate::i18n::language_code(), "en" | "zh") {
         s = s.replace('.', ",");
     }
-    format!("{s} {unit}")
+    with_unit(&s, unit, crate::i18n::language_code())
+}
+
+/// Turkish writes the percent sign first: %12.
+pub(crate) fn with_unit(figure: &str, unit: &str, code: &str) -> String {
+    match (unit, code) {
+        ("%", "tr") => format!("%{figure}"),
+        _ => format!("{figure} {unit}"),
+    }
 }
 
 pub fn in_link(stage: Stage) -> bool {
@@ -251,9 +259,12 @@ pub fn warning_message(snap: Option<&Snapshot>, settings: &Settings) -> Option<W
 /// First letter in upper case, for a wording that starts a sentence here.
 pub fn sentence(text: &str) -> String {
     let mut letters = text.chars();
-    letters.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(letters).collect()
-    })
+    match letters.next() {
+        None => String::new(),
+        // The Turkish i keeps its dot.
+        Some('i') if crate::i18n::language_code() == "tr" => format!("İ{}", letters.as_str()),
+        Some(first) => first.to_uppercase().chain(letters).collect(),
+    }
 }
 
 /// Tamaño al que pedir el frame al decodificador: una sola pasada de escalado.

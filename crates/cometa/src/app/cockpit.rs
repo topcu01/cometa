@@ -932,7 +932,7 @@ fn boxes(app: &mut CometaApp) -> Value {
             "y": part(b[1], h),
             "w": part(b[2] - b[0], w),
             "h": part(b[3] - b[1], h),
-            "label": format!("{mark}{} {:.0} %", crate::i18n::named(class), b[4] * 100.),
+            "label": format!("{mark}{} {}", crate::i18n::named(class), crate::format::quantity(Some(b[4] * 100.), 0, "%")),
             "tone": tone(level),
         }))
     });

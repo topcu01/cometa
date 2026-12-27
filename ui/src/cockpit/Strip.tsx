@@ -4,7 +4,7 @@ import type { Reading } from '../bridge/types'
 import { TEXT } from '../kit/layout'
 import { Num } from '../kit/Num'
 import { Thread } from '../kit/Thread'
-import { cx, figure } from '../lib/format'
+import { cx, figure, inPercent } from '../lib/format'
 import { msg, t } from '../lib/t'
 
 /** One stick: what is being sent to the aircraft right now. */
@@ -86,7 +86,7 @@ function Battery() {
             sim && 'max-[920px]:hidden',
           )}
           role="img"
-          aria-label={`${t('Batería')} ${percent} %`}
+          aria-label={`${t('Batería')} ${inPercent(percent)}`}
         >
           <span
             class={cx('absolute inset-y-0 left-0 bg-current', color)}

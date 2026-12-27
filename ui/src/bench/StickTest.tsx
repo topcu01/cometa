@@ -1,6 +1,6 @@
 import { useSlice } from '../bridge/client'
 import { Icon } from '../kit/Icon'
-import { cx, figure } from '../lib/format'
+import { cx, figure, inPercent } from '../lib/format'
 import { t } from '../lib/t'
 import { Sticks } from './Sticks'
 import './types'
@@ -29,8 +29,8 @@ export function StickTest() {
           {pad.axes.map((axis) => (
             <tr key={axis.name} class="border-line border-b">
               <th class="py-1.5 text-left font-medium">{axis.name}</th>
-              <td class="py-1.5 text-right">{figure(axis.plain, 0, true)} %</td>
-              <td class="py-1.5 text-right">{figure(axis.angle, 0, true)} %</td>
+              <td class="py-1.5 text-right">{inPercent(figure(axis.plain, 0, true))}</td>
+              <td class="py-1.5 text-right">{inPercent(figure(axis.angle, 0, true))}</td>
             </tr>
           ))}
         </tbody>

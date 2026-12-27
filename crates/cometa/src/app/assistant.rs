@@ -20,7 +20,7 @@ pub(crate) const ZONE: Zone = Zone {
 };
 
 /// Questions of the empty chat. Each one is answered by a local reading in all
-/// seven languages.
+/// eight languages.
 const PROMPTS: [&str; 4] = [
     "¿Qué tiempo hace?",
     "¿Hay espacio aéreo restringido?",

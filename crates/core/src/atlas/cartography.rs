@@ -20,6 +20,8 @@ struct Base {
 fn fold(name: &str) -> String {
     name.to_lowercase()
         .chars()
+        // «İ» in lower case is an i and a dot of its own.
+        .filter(|&c| c != '\u{307}')
         .map(|c| match c {
             'á' | 'à' | 'â' | 'ä' => 'a',
             'é' | 'è' | 'ê' | 'ë' => 'e',
@@ -94,7 +96,9 @@ fn towns() -> &'static str {
     static TEXT: OnceLock<String> = OnceLock::new();
     TEXT.get_or_init(|| {
         let raw = inflate(include_bytes!("../../assets/towns.tsv.gz")).expect("GeoNames");
-        String::from_utf8(raw).expect("GeoNames")
+        let text = String::from_utf8(raw).expect("GeoNames");
+        // The names from an «İ» carry the dot that `fold` drops.
+        text.replace("i\u{307}", "i")
     })
 }
 /// How well some names answer: 0 is all of one, then its start, a word and any piece.
@@ -523,6 +527,9 @@ mod tests {
             ("Орёл", "Orël · Oryol oblast, RU"),
             ("北京", "Beijing · Beijing, CN"),
             ("alemania", "Alemania · Germany"),
+            ("İstanbul", "Istanbul · Istanbul, TR"),
+            ("Eskişehir", "Eskişehir · Eskişehir, TR"),
+            ("İmranlı", "İmranlı · Sivas, TR"),
             // Names that only the rows left out of the list had.
             ("tabernes blanques", "Tavernes Blanques · València, ES"),
             ("puebla de brollon", "A Pobra do Brollon · Lugo, ES"),

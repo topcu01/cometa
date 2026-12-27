@@ -729,7 +729,8 @@ fn normalize(text: &str) -> String {
     let mut space = false;
     for ch in text.chars() {
         let lowered: String = ch.to_lowercase().collect();
-        for raw in lowered.chars() {
+        // İ in lower case is an i and a dot of its own.
+        for raw in lowered.chars().filter(|&c| c != '\u{307}') {
             let mapped = match raw {
                 'á' | 'à' | 'ä' | 'â' => 'a',
                 'é' | 'è' | 'ë' | 'ê' => 'e',
@@ -738,6 +739,9 @@ fn normalize(text: &str) -> String {
                 'ú' | 'ù' | 'ü' | 'û' => 'u',
                 'ñ' => 'n',
                 'ç' => 'c',
+                'ş' => 's',
+                'ğ' => 'g',
+                'ı' => 'i',
                 'ё' => 'е',
                 other if other.is_alphanumeric() => other,
                 _ => ' ',
@@ -796,6 +800,15 @@ fn command_only(norm: &str) -> bool {
         "oui",
         "ja",
         "da",
+        "kalk",
+        "kalkis yap",
+        "havalan",
+        "indir",
+        "inis yap",
+        "eve don",
+        "onayla",
+        "evet",
+        "tamam",
     ];
     EXACT.contains(&norm)
 }
@@ -812,6 +825,7 @@ fn tool_matches(tool: Tool, norm: &str) -> bool {
             "воздушн",
             "espai aeri",
             "空域",
+            "hava saha",
         ],
         Tool::WeatherNow => &[
             "tiempo",
@@ -828,6 +842,9 @@ fn tool_matches(tool: Tool, norm: &str) -> bool {
             "ветер",
             "天气",
             "风速",
+            "hava durumu",
+            "hava nasil",
+            "ruzgar",
         ],
         Tool::AdsbNearby => &[
             "trafico",
@@ -847,6 +864,9 @@ fn tool_matches(tool: Tool, norm: &str) -> bool {
             "avio",
             "飞机",
             "交通",
+            "trafig",
+            "trafik",
+            "ucak",
         ],
         Tool::LastFlight => &[
             "ultimo vuelo",
@@ -862,6 +882,7 @@ fn tool_matches(tool: Tool, norm: &str) -> bool {
             "上次飞行",
             "最后飞行",
             "最近一次飞行",
+            "son ucus",
         ],
         Tool::SettingsSnapshot => &[
             "ajustes",
@@ -872,6 +893,7 @@ fn tool_matches(tool: Tool, norm: &str) -> bool {
             "настройк",
             "ajustos",
             "设置",
+            "ayarlar",
         ],
     };
     phrases.iter().any(|phrase| has_phrase(norm, phrase))
@@ -1102,8 +1124,26 @@ mod tests {
         assert_eq!(out.len(), 8);
     }
 
+    /// Said alone it could be an order, and the voice gives none.
     #[test]
-    fn tools_match_seven_languages_and_stop_at_two_calls() {
+    fn turkish_orders_are_refused() {
+        for order in [
+            "Kalk",
+            "KALKIŞ YAP",
+            "İndir",
+            "iniş yap",
+            "Eve dön!",
+            "Evet",
+        ] {
+            assert!(
+                matches!(interpret(order, &Facts::default()), Turn::Refused),
+                "{order}"
+            );
+        }
+    }
+
+    #[test]
+    fn tools_match_eight_languages_and_stop_at_two_calls() {
         let phrases = [
             ("es", "zona enaire y el tiempo y el trafico"),
             ("en", "enaire airspace and the weather and traffic"),
@@ -1112,6 +1152,7 @@ mod tests {
             ("ru", "воздушное пространство и погода и трафик"),
             ("ca", "espai aeri i el temps i el transit"),
             ("zh", "空域 天气 交通"),
+            ("tr", "hava sahası ve rüzgâr ve İstanbul'daki hava trafiği"),
         ];
         for (lang, text) in phrases {
             match interpret(text, &Facts::default()) {

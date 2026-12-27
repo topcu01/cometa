@@ -193,7 +193,7 @@ fn outcome(library: &Library, model: &Discovered) -> Value {
                 "y": part(y1),
                 "w": part(x2 - x1),
                 "h": part(y2 - y1),
-                "label": format!("{} {:.0} %", crate::i18n::named(&found.label), found.conf * 100.),
+                "label": format!("{} {}", crate::i18n::named(&found.label), crate::format::quantity(Some(found.conf * 100.), 0, "%")),
             })
         })
         .collect();

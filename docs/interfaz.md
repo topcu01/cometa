@@ -71,14 +71,14 @@ COMETA_UI='http://127.0.0.1:PUERTO/SECRETO/' pnpm dev
 2. En `ui/src/<zona>/types.ts`, sus tipos. `null` significa «sin dato» y se pinta «—», nunca cero.
 3. En `ui/src/mock/<zona>.ts`, los datos simulados: vacío, cargando, con error, lleno y extremo.
 4. La pantalla, con las piezas de `ui/src/kit/`.
-5. Los textos en español dentro de `t('…')`, y su traducción a los otros seis idiomas en `crates/cometa/assets/i18n/ui.tsv`: una fila por texto, en orden alfabético.
+5. Los textos en español dentro de `t('…')`, y su traducción a los otros siete idiomas en `crates/cometa/assets/i18n/ui.tsv`: una fila por texto, en orden alfabético.
 6. Una línea por situación en la lista `SCREENS` de `ui/scripts/screens.mjs`.
 
 ### Lo que se comprueba solo
 
 - **El contrato entre los dos lados.** `cargo test -p cometa the_page_knows` escribe en `ui/test/states.ts` la forma real de cada rebanada en muchas situaciones, y TypeScript la rechaza si un tipo de la página dice otra cosa.
-- **Los textos.** Una prueba falla si a un texto de la página o de Rust le falta alguno de los siete idiomas, si los huecos `~` no coinciden o si una fila ya no la usa nadie.
-- **El aspecto.** `pnpm screens` abre cada pantalla en los siete idiomas a 640×400, 800×500, 960×600, 1280×800 y 1920×1080, y avisa de textos cortados o pegados al borde, elementos tapados o fuera de su sitio, botones sin nombre y errores de la consola. Otra prueba mide el contraste de la paleta.
+- **Los textos.** Una prueba falla si a un texto de la página o de Rust le falta alguno de los ocho idiomas, si los huecos `~` no coinciden o si una fila ya no la usa nadie.
+- **El aspecto.** `pnpm screens` abre cada pantalla en los ocho idiomas a 640×400, 800×500, 960×600, 1280×800 y 1920×1080, y avisa de textos cortados o pegados al borde, elementos tapados o fuera de su sitio, botones sin nombre y errores de la consola. Otra prueba mide el contraste de la paleta.
 - **La ventana.** `scripts/verify.sh` y el CI de macOS y de Windows abren la ventana de verdad y esperan a que la página diga que ha dibujado.
 
 ## Diseño

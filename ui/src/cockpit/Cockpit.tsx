@@ -6,7 +6,7 @@ import { INSET } from '../bridge/video'
 import { Button } from '../kit/controls'
 import { TEXT } from '../kit/layout'
 import { Num } from '../kit/Num'
-import { clock, cx, figure } from '../lib/format'
+import { clock, cx, figure, inPercent } from '../lib/format'
 import { t } from '../lib/t'
 import { AlertLane } from './Alerts'
 import { ChallengeTarget } from './Challenges'
@@ -161,7 +161,7 @@ function Viewer({ parts }: { parts: Part[] }) {
           <Num
             value={
               battery.percent != null && !battery.byVolts
-                ? `${figure(battery.percent)} %`
+                ? inPercent(figure(battery.percent))
                 : `${figure(battery.volts, 2)} V`
             }
             class={cx('text-d2', low && TEXT[battery.tone === 'ok' ? 'warn' : battery.tone])}

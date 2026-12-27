@@ -4,7 +4,7 @@ import type { Challenge } from '../bridge/types'
 import { Button } from '../kit/controls'
 import { Icon, type IconName } from '../kit/Icon'
 import { Dialog } from '../kit/overlay'
-import { cx, figure } from '../lib/format'
+import { cx, figure, inPercent } from '../lib/format'
 import { t } from '../lib/t'
 import { camera, project } from '../world/math'
 
@@ -264,7 +264,7 @@ export function ChallengeBar({ c, viewer }: { c: Challenge; viewer: boolean }) {
               title={t('En plano')}
             >
               <Icon name="eye" size={14} />
-              {framed.percent} %
+              {inPercent(framed.percent)}
             </span>
           )}
         </p>

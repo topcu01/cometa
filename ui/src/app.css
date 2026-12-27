@@ -134,8 +134,9 @@
     user-select: none;
     cursor: default;
   }
-  /* Big Shoulders has no Cyrillic or Chinese. */
+  /* Big Shoulders has no Cyrillic, no Chinese and no ğ, ş, İ. */
   :lang(ru),
+  :lang(tr),
   :lang(zh) {
     --font-display: Geist, "PingFang SC", "Microsoft YaHei", sans-serif;
   }
