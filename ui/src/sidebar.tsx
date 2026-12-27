@@ -5,7 +5,7 @@ import { Ground } from './cockpit/MiniMap'
 import { Video } from './cockpit/Stage'
 import { Icon, type IconName, Mark } from './kit/Icon'
 import { FILL, TEXT } from './kit/layout'
-import { clock, cx, figure } from './lib/format'
+import { clock, cx, figure, inPercent } from './lib/format'
 import { msg, t } from './lib/t'
 
 const PAGES: { to: Page; label: string; icon: IconName; key: string }[] = [
@@ -67,7 +67,7 @@ function SmallCockpit() {
           </span>
           {battery?.percent != null && (
             <span class={battery.tone === 'ok' ? 'text-paper-2' : TEXT[battery.tone]}>
-              {figure(battery.percent)} %
+              {inPercent(figure(battery.percent))}
             </span>
           )}
         </span>

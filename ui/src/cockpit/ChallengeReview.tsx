@@ -4,7 +4,7 @@ import type { Challenge, ChallengeMark, ChallengeReview } from '../bridge/types'
 import { Button } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { Dialog } from '../kit/overlay'
-import { clamp, clock, figure } from '../lib/format'
+import { clamp, clock, figure, inPercent } from '../lib/format'
 import { t } from '../lib/t'
 import { Challenges, challengeTitle, useAttempt } from './Challenges'
 
@@ -325,7 +325,7 @@ export function PauseReview({ challenge }: { challenge: Challenge }) {
 function comparison(mark: ChallengeMark) {
   if (!mark.complete) return mark.title
   const landing = `${figure(mark.error, 2)} m`
-  return mark.framed == null ? landing : `${mark.framed} % · ${landing}`
+  return mark.framed == null ? landing : `${inPercent(mark.framed)} · ${landing}`
 }
 
 function Metric({ name, value }: { name: string; value: string }) {
@@ -379,7 +379,7 @@ export function Results({ challenge, review }: { challenge: Challenge; review: C
           <p class="text-balance text-amber tight:text-sm">{challenge.cue}</p>
         )}
         <dl class="flex gap-4 border-line border-y py-3 tight:py-1">
-          {result.framed != null && <Metric name={t('En plano')} value={`${result.framed} %`} />}
+          {result.framed != null && <Metric name={t('En plano')} value={inPercent(result.framed)} />}
           {result.error != null && (
             <Metric name={t('Distancia a la H')} value={`${figure(result.error, 2)} m`} />
           )}

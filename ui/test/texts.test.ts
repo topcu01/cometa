@@ -22,7 +22,7 @@ function texts(source: string): string[] {
   )
 }
 
-it('has every text of the pages in the seven languages', () => {
+it('has every text of the pages in the eight languages', () => {
   expect([known.size > 1000, Object.keys(code).length > 20]).toEqual([true, true])
   const missing = Object.entries(code).flatMap(([file, source]) =>
     texts(source)

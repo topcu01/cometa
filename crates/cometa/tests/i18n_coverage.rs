@@ -1,4 +1,4 @@
-//! Guardia de traducciones: todo texto que ve el piloto existe en los 7 idiomas.
+//! Guardia de traducciones: todo texto que ve el piloto existe en los 8 idiomas.
 
 use std::collections::{HashMap, HashSet};
 
@@ -9,7 +9,7 @@ fn rows() -> HashMap<&'static str, Vec<&'static str>> {
         .skip(1)
         .filter_map(|line| {
             let cols: Vec<&'static str> = line.split('\t').collect();
-            (cols.len() == 7).then(|| (cols[0], cols))
+            (cols.len() == 8).then(|| (cols[0], cols))
         })
         .collect()
 }
@@ -43,10 +43,10 @@ fn without_tests(source: &str) -> &str {
 }
 
 #[test]
-fn every_row_has_the_seven_languages() {
+fn every_row_has_the_eight_languages() {
     for (line, row) in UI.lines().enumerate() {
         let filled = row.split('\t').filter(|cell| !cell.is_empty()).count();
-        assert_eq!(filled, 7, "línea {}: {row:?}", line + 1);
+        assert_eq!(filled, 8, "línea {}: {row:?}", line + 1);
     }
 }
 
@@ -104,7 +104,7 @@ fn texts_of(source: &str) -> impl Iterator<Item = String> + '_ {
     })
 }
 
-/// A row that no text asks for is a burden in seven languages.
+/// A row that no text asks for is a burden in eight languages.
 #[test]
 fn every_row_is_used() {
     let mut used = HashSet::new();

@@ -91,7 +91,7 @@ docs/                 documentación
 | `chat`, `voice` | Conversación del asistente y voz con F12 |
 | `stream`, `record`, `layout` | Emisión, grabación de vídeo limpio y con datos, y dónde va cada dato sobre la imagen grabada |
 | `web_panel` | Panel web local de solo lectura y enlace con la nube. Tiene su propia página en `assets/web` |
-| `i18n` | Los siete idiomas: un catálogo (`assets/i18n/ui.tsv`) que se traduce al enseñar el texto |
+| `i18n` | Los ocho idiomas: un catálogo (`assets/i18n/ui.tsv`) que se traduce al enseñar el texto |
 | `format`, `theme`, `menu`, `clipboard` | Textos y reglas de aviso, tonos, nombres de páginas y portapapeles |
 | `forest_cli` | Subcomando `cometa forest analizar` |
 
@@ -226,9 +226,9 @@ Ejecuta `cargo test --workspace --locked` para comprobar los dos paquetes. El n�
 | `crates/core/tests/crsf_sim.rs` | Módulo CRSF simulado con un par de sockets en Unix y TCP local en Windows |
 | `crates/core/tests/forest_almoster.rs` | Análisis forestal de extremo a extremo (1) |
 | `crates/cometa/tests/cli_e2e.rs` | CLI, acceso al perfil, cierre del proceso de prueba y exclusión de la clave Wi-Fi del registro. La contención del bloqueo se prueba con dos procesos en Unix y con un mutex de prueba en Windows. |
-| `crates/cometa/tests/i18n_coverage.rs`, `log_english.rs`, `docs_coherence.rs` | Los siete idiomas sin huecos ni filas muertas, el registro en inglés y la documentación al día |
+| `crates/cometa/tests/i18n_coverage.rs`, `log_english.rs`, `docs_coherence.rs` | Los ocho idiomas sin huecos ni filas muertas, el registro en inglés y la documentación al día |
 | `ui/test/` | La página: textos, clases, contraste, navegación con mando y la forma de los datos que manda Rust |
-| `pnpm --dir ui screens` | Cada pantalla en siete idiomas y cinco tamaños: nada cortado, tapado ni sin nombre |
+| `pnpm --dir ui screens` | Cada pantalla en ocho idiomas y cinco tamaños: nada cortado, tapado ni sin nombre |
 | `cometa --firefight` | Banco de failsafes (6 casos), también dentro de `cargo test` |
 
 Límites conocidos: no hay tests contra hardware real de ELRS, Betaflight ni MAVLink (solo mocks en proceso); el flujo de arranque en frío y los failsafes de vuelo no están validados en vuelo.

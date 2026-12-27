@@ -8,9 +8,12 @@ export function figure(value: number | null | undefined, digits = 0, plus = fals
   let text = value.toFixed(digits)
   if (Number(text) === 0) text = text.replace('-', '')
   if (plus && value > 0 && Number(text) !== 0) text = `+${text}`
-  if (['es', 'de', 'fr', 'ca', 'ru'].includes(lang.value)) text = text.replace('.', ',')
+  if (['es', 'de', 'fr', 'ca', 'ru', 'tr'].includes(lang.value)) text = text.replace('.', ',')
   return text.replace('-', '−')
 }
+
+/** A figure in percent. Turkish writes the sign first: %12. */
+export const inPercent = (text: string | number) => (lang.value === 'tr' ? `%${text}` : `${text} %`)
 
 /** 02:14, or 1:02:14 past the hour. */
 export function clock(seconds: number | null | undefined): string {
