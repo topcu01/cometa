@@ -316,3 +316,64 @@ pub extern "system" fn Java_io_github_topcu01_cometa_Core_pair(
     };
     java_text(&mut env, &answer.to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    /// The string literals of a source, as they are written.
+    fn literals(source: &str) -> Vec<&str> {
+        source
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .flat_map(|line| line.split('"').skip(1).step_by(2))
+            .collect()
+    }
+
+    /// The pilot reads Turkish: a Spanish line at the worst moment would say nothing.
+    #[test]
+    fn the_phone_has_words_for_all_the_core_says() {
+        let rows = include_str!("../../cometa/assets/i18n/ui.tsv");
+        let known: Vec<&str> = rows.lines().filter_map(|l| l.split('\t').next()).collect();
+        let phone = literals(include_str!(
+            "../../../android/src/io/github/topcu01/cometa/Messages.java"
+        ));
+        let core = include_str!("../../core/src/drivers/neo.rs");
+        let core = core.split("\nmod tests").next().unwrap();
+        // The reasons inside a refusal, and what this app has no button for.
+        let elsewhere = |text: &str| {
+            ["No tiene GPS", "No se ha dejado", "No dice por qué"]
+                .iter()
+                .any(|start| text.starts_with(start))
+                // Begins with another reason.
+                || text.starts_with('{')
+                || text.contains("lista de medios")
+                || text.contains("consulta de medios")
+        };
+        let mut seen = 0;
+        for text in literals(core) {
+            let key: String = text
+                .split('{')
+                .enumerate()
+                .map(|(i, part)| match part.split_once('}') {
+                    Some((_, rest)) if i > 0 => format!("~{rest}"),
+                    _ => part.to_string(),
+                })
+                .collect();
+            // A sentence for the pilot: whole or in pieces, the catalogue has it.
+            let spoken = text.contains(' ')
+                && (known.contains(&key.as_str())
+                    || key.split(" · ").any(|part| known.contains(&part)));
+            if !spoken || elsewhere(text) {
+                continue;
+            }
+            seen += 1;
+            assert!(
+                phone
+                    .iter()
+                    .any(|start| start.len() > 5 && text.starts_with(start))
+                    || text.starts_with("Batería al {"),
+                "Messages.java has no Turkish for: {text}"
+            );
+        }
+        assert!(seen > 25, "only {seen} texts found");
+    }
+}

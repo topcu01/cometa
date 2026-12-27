@@ -3,42 +3,53 @@ package io.github.topcu01.cometa;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** The core speaks Spanish; the pilot reads Turkish. What is not here is shown as it comes. */
+/** The core speaks Spanish; the pilot reads Turkish. A test in
+ * crates/android checks that nothing the core can say is missing. */
 final class Messages {
     private static final String[][] TEXTS = {
         {"Desconectado", "Bağlı değil"},
-        {"Conectando", "Bağlanıyor"},
+        {"Abriendo el enlace", "Bağlanıyor"},
+        {"Preparando el enlace", "Bağlanıyor"},
+        {"Esperando a que el dron se identifique", "Bağlanıyor, Neo'nun yanıtı bekleniyor"},
         {"Enlazado", "Bağlandı, görüntü bekleniyor"},
         {"Con vídeo", "Görüntü geliyor"},
         {"Aterrizando", "İniyor"},
-        {"Sin vídeo", "Görüntü yok. Neo izin vermiyor; yeniden eşleştirin ya da kapatıp açın."},
+        {"Sin vídeo", "Görüntü yok: uçmayın. Neo'yu kapatıp açın ya da yeniden eşleştirin."},
         {"Enlace recuperado", "Bağlantı geri geldi, Neo'dan veri bekleniyor"},
-        {"El Neo no contesta", "Neo yanıt vermiyor. Wi-Fi bağlantısına bakın ve DJI Fly'ı kapatın."},
-        {"Seguro puesto", "Güvenli kip açık. Kalkış için önce kapatın."},
-        {"No puede despegar · Está aterrizando", "Kalkamaz: iniyor"},
+        {"El Neo no contesta", "Neo yanıt vermiyor. DJI Fly'ı kapatın, \"Bağlantıyı kes\"e basıp yeniden bağlanın."},
+        {"El dron no responde", "Neo yanıt vermiyor. Neo'yu açın, \"Bağlantıyı kes\"e basıp yeniden bağlanın."},
+        {"Se ha cortado el enlace", "BAĞLANTI BİTTİ, komut gitmiyor. \"Bağlantıyı kes\"e basıp hemen yeniden bağlanın."},
+        {"No se pudo abrir el enlace", "Bağlantı açılamadı. \"Bağlantıyı kes\"e basıp yeniden bağlanın."},
+        {"Seguro puesto", "Kalkamaz: önce Güvenli kipi kapatın"},
+        {"No puede despegar · Está aterrizando", "Kalkamaz: Neo iniyor, bitmesini bekleyin"},
         {"No puede despegar · Centra", "Kalkamaz: iki çubuğu da bir an bırakın"},
-        {"No puede despegar · No llegan", "Kalkamaz: Neo'dan güncel veri gelmiyor"},
-        {"No puede despegar · Aún no se conoce", "Kalkamaz: pil durumu henüz bilinmiyor"},
-        {"No puede despegar · La batería", "Kalkamaz: pil verisi güncel değil"},
-        {"Recuperando el vídeo", "Görüntü toparlanıyor, bekleyin"},
-        {"Enlace inestable", "Bağlantı zayıf, düzelmesini bekleyin"},
+        {"No puede despegar · No llegan", "Kalkamaz: Neo'dan veri gelmiyor. Yaklaşıp bekleyin."},
+        {"No puede despegar · Aún no se conoce", "Kalkamaz: pil bilgisini bekleyin"},
+        {"No puede despegar · La batería", "Kalkamaz: yeni pil bilgisini bekleyin"},
+        {"Este modo de vuelo", "Kalkamaz: bu uçuş kipi kalkışa izin vermiyor"},
+        {"Despegue cancelado", "Kalkış iptal: bağlantı koptu. Yaklaşıp yeniden deneyin."},
+        {"Demasiado viento", "Rüzgâr çok sert (8 m/sn ve üstü): uçmayın"},
+        {"Recuperando el vídeo", "Kalkamaz: görüntünün düzelmesini bekleyin"},
+        {"Enlace inestable", "Kalkamaz: bağlantı zayıf. Yaklaşıp bekleyin."},
         {"En vuelo", "Havada"},
-        {"Algo ha cambiado", "Durum değişti, Kalk'a yeniden basın"},
+        {"Algo ha cambiado", "Durum değişti: KALK'ı yeniden basılı tutun"},
         {"El teclado no responde", "Ekran yanıt vermedi, yeniden deneyin"},
         {"Suelta las teclas", "Çubukları bırakıp yeniden deneyin"},
-        {"Sin punto de casa", "Kalkış noktası henüz belli değil, GPS bekleniyor"},
-        {"GPS débil", "GPS zayıf, uydu bekleniyor"},
-        {"No hay nada que aterrizar", "İndirilecek bir şey yok, motorlar duruyor"},
-        {"Descenso cancelado", "İniş iptal edildi: sol çubuğu yukarı ittiniz"},
-        {"Descenso sin terminar", "İniş bitmedi, motorlar dönüyor: sol çubukla indirin"},
-        {"El dron ha rechazado el despegue", "Neo kalkışı reddetti"},
+        {"Sin punto de casa", "Kalkış noktası henüz belli değil: açık alanda bekleyin"},
+        {"GPS débil", "GPS zayıf: açık alanda bekleyin"},
+        {"No hay nada que aterrizar", "İniş gerekmiyor: motorlar duruyor"},
+        {"Descenso cancelado", "İniş iptal: sol çubuğu yukarı ittiniz. İnmek için İNİŞ YAP'a basın."},
+        {"Descenso sin terminar", "İniş bitmedi, motorlar dönüyor: sol çubuğu aşağı çekin"},
+        {"El dron ha rechazado el despegue · No tiene GPS", "Neo kalkmadı: GPS hazır değil, açık alanda bekleyin"},
+        {"El dron ha rechazado el despegue", "Neo kalkmayı reddetti. Düz zemine koyup yeniden deneyin."},
+        {"No puede volver a casa", "Eve dönemez: siz getirin"},
     };
     private static final Pattern BATTERY = Pattern.compile("^Batería al (\\d+) %.*?(\\d+) %$");
 
     static String turkish(String text) {
         Matcher battery = BATTERY.matcher(text);
         if (battery.matches()) {
-            return "Pil %" + battery.group(1) + ". Kalkış için %" + battery.group(2) + " üzerinde olmalı.";
+            return "Pil %" + battery.group(1) + ": kalkamaz, pili şarj edin (%" + battery.group(2) + " üstü gerekli)";
         }
         for (String[] pair : TEXTS) {
             if (text.startsWith(pair[0])) return pair[1];

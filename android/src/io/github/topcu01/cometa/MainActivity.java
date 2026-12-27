@@ -40,7 +40,7 @@ public final class MainActivity extends Activity implements Drone.Listener {
     private Button safe, land, takeoff, connect, forget, leave, ask;
     private View start;
     private Drone drone;
-    private boolean flying, front, safeOn = true, motors;
+    private boolean flying, front, safeOn = true, motors, ended;
     private long wifiLostAt, takeoffAt;
     private int ticks;
 
@@ -106,7 +106,7 @@ public final class MainActivity extends Activity implements Drone.Listener {
         safe = button("", 16, GREEN, v -> toggleSafe());
         takeoff = button("KALK (basılı tut)", 16, GREY, null);
         takeoff.setOnTouchListener(this::holdTakeoff);
-        land = button("İNDİR", 28, RED, v -> Core.land());
+        land = button("İNİŞ YAP", 28, RED, v -> Core.land());
         middle.addView(safe, row(48));
         middle.addView(takeoff, row(48));
         middle.addView(land, row(84));
@@ -211,14 +211,15 @@ public final class MainActivity extends Activity implements Drone.Listener {
         Core.start(ip, port, flights == null ? "" : flights.getPath());
         Core.away(!front);
         flying = true;
+        ended = false;
         safeOn = true;
         startForegroundService(new Intent(this, FlightService.class));
         showStart(false);
     }
 
     private void leave() {
-        if (motors) {
-            message.setText("Motorlar dönüyor. Önce İNDİR.");
+        if (motors && !ended) {
+            message.setText("Motorlar dönüyor: önce İNİŞ YAP'a basın");
             return;
         }
         end();
@@ -247,7 +248,7 @@ public final class MainActivity extends Activity implements Drone.Listener {
     private void toggleSafe() {
         // In the air Safe mode takes the sticks away from the pilot: land first.
         if (!safeOn && motors) {
-            message.setText("Havada Güvenli kip açılmaz. Önce İNDİR.");
+            message.setText("Havada Güvenli kip açılmaz: önce İNİŞ YAP'a basın");
             return;
         }
         Core.safe(!safeOn);
@@ -291,6 +292,7 @@ public final class MainActivity extends Activity implements Drone.Listener {
             JSONObject s = new JSONObject(json);
             safeOn = s.getBoolean("safe");
             motors = s.getBoolean("motors");
+            ended = s.getString("stage").equals("error");
             boolean ready = s.getBoolean("ready");
             int battery = s.isNull("battery") ? -1 : s.getInt("battery");
             readings.setText(String.format(new Locale("tr"), "Pil %s   Yükseklik %s   Uzaklık %s   Uydu %s",
@@ -311,14 +313,17 @@ public final class MainActivity extends Activity implements Drone.Listener {
             ask.setVisibility(safeOn && !motors && s.isNull("signal_lost") ? View.VISIBLE : View.GONE);
             double silence = s.isNull("silence") ? 0 : s.getDouble("silence");
             String text;
-            if (wifiLostAt != 0 || silence > 2) {
+            if (ended) {
+                // The session is over: the last height and battery are old, and only a new one helps.
+                text = Messages.turkish(s.getString("error"));
+            } else if (wifiLostAt != 0 || silence > 2) {
                 text = String.format(new Locale("tr"),
-                        "BAĞLANTI KOPTU (%.0f sn). Neo'ya komut gitmiyor. Yaklaşın; kendiliğinden yeniden bağlanıyor.",
+                        "BAĞLANTI KOPTU (%.0f sn). Komut gitmiyor. Neo'ya yaklaşın; kendisi yeniden bağlanır.",
                         silence);
             } else if (s.getBoolean("landing")) {
                 text = "İNİYOR. İptal için sol çubuğu yukarı itin.";
             } else if (battery >= 0 && battery <= 20 && motors) {
-                text = "PİL AZ (%" + battery + "). Hemen indirin.";
+                text = "PİL AZ (%" + battery + "): hemen İNİŞ YAP'a basın";
             } else if (!s.getString("refusal").isEmpty()) {
                 text = Messages.turkish(s.getString("refusal"));
             } else if (!safeOn && s.getBoolean("waiting_release")) {
@@ -384,7 +389,7 @@ public final class MainActivity extends Activity implements Drone.Listener {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (flying) message.setText(motors ? "Motorlar dönüyor. Önce İNDİR." : "Çıkmak için \"Bağlantıyı kes\".");
+        if (flying) message.setText(motors && !ended ? "Motorlar dönüyor: önce İNİŞ YAP'a basın" : "Çıkmak için \"Bağlantıyı kes\".");
         else super.onBackPressed();
     }
 
