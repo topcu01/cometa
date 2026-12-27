@@ -87,6 +87,8 @@ pub struct Situation {
     pub flying: bool,
     /// The drone itself says that it is on its way home.
     pub homing: bool,
+    /// Asked to, and its answer is still awaited.
+    pub asked: bool,
     /// Home point, position and no Safe mode.
     pub can_home: bool,
     pub weak_link: bool,
@@ -220,7 +222,13 @@ impl Homeward {
         })
     }
 
-    /// The pilot takes over: not again for the same reason until things change.
+    /// The charge is enough for the way, the reserve not counted.
+    pub fn carries(&self, soc: Option<f64>, r: Option<&Reading>, rules: &Rules) -> bool {
+        let plan = r.and_then(|r| self.plan(r, rules));
+        matches!((soc, plan), (Some(soc), Some(p)) if soc >= p.way_pct + EMPTY_PCT)
+    }
+
+    /// The pilot takes over, or the drone gave up: not again for the same reason until things change.
     pub fn decline(&mut self, soc: Option<f64>) {
         self.countdown = None;
         self.declined_soc = soc;
@@ -242,8 +250,8 @@ impl Homeward {
             return Order::Fly;
         }
         let plan = r.and_then(|r| self.plan(r, rules));
-        let carries = matches!((s.soc, plan), (Some(soc), Some(p)) if soc >= p.way_pct + EMPTY_PCT);
-        if s.soc.is_some_and(|soc| soc <= s.land_soc) && !(s.homing && carries) {
+        let carries = self.carries(s.soc, r, rules);
+        if s.soc.is_some_and(|soc| soc <= s.land_soc) && !((s.homing || s.asked) && carries) {
             self.countdown = None;
             return Order::Land;
         }
@@ -312,6 +320,7 @@ mod tests {
         Situation {
             flying: true,
             homing: false,
+            asked: false,
             can_home: true,
             weak_link: false,
             soc: Some(soc),
@@ -357,6 +366,7 @@ mod tests {
         let r = at(8.0, 2.0, 12.0);
         let homing = Situation {
             homing: true,
+            asked: false,
             ..air(12.0)
         };
         let rules = Rules::DEFAULT;

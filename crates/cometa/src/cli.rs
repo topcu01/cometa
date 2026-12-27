@@ -71,7 +71,7 @@ USO: cometa [opciones]
   --port <puerto>       puerto UDP (por defecto 9003)
   --demo                abrir el simulador (sin dron ni Wi-Fi)
   --demo-bench [seg]    vuelo de prueba 3D en GPU (por defecto 30 s) y métricas JSON
-  --firefight           banco de failsafes en seco: 5 casos simulados con PASS/FAIL \
+  --firefight           banco de failsafes en seco: 6 casos simulados con PASS/FAIL \
                         (sin dron, sin Wi-Fi, sin ventana)
   --sw-decode           decodificación HEVC por software (A/B contra la GPU)
   --headless            sin ventana: sesión y registro por stdout (diagnóstico)

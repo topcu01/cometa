@@ -1402,6 +1402,7 @@ impl Sim {
         let situation = Situation {
             flying: cruising,
             homing: self.phase == Phase::GoingHome,
+            asked: false,
             can_home: self.phase == Phase::Flying,
             weak_link: false,
             soc: Some(self.soc),

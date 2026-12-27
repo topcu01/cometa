@@ -195,7 +195,7 @@ El comportamiento que protege el vuelo está en el **motor de sesión** (`crates
 
 El descenso automático es un stick de throttle mínimo sostenido, no un comando de aterrizaje del dron; armado, el piloto puede cancelarlo subiendo gas. El seguro no lo cancela ni envía sticks, y un OSD ausente tampoco lo cancela; solo terminan 2 s de OSD positivo con motores parados. La altitud lleva referencia (`AltitudeReference`) y el CSV nuevo añade `alt_ref`. Ni el descenso por pérdida de enlace ni «Aterrizar ya» se han validado en vuelo: solo en el banco `--firefight` y en tests de loopback.
 
-El banco `cometa --firefight` ejecuta 5 casos (ENLACE, BATERÍA, MANDO, VÍDEO, GEOCERCA) contra el motor real con un enlace cerrado y un mando falso; sale con código 0 si todo pasa. Los mismos casos corren en `cargo test` (`drivers/neo_firefight.rs`, bajo `cfg(test)` o con la feature `firefight`).
+El banco `cometa --firefight` ejecuta 6 casos (ENLACE, BATERÍA, MANDO, VÍDEO, GEOCERCA, VUELTA) contra el motor real con un enlace cerrado y un mando falso; sale con código 0 si todo pasa. Los mismos casos corren en `cargo test` (`drivers/neo_firefight.rs`, bajo `cfg(test)` o con la feature `firefight`).
 
 ## 8. Resumen de protocolo
 
@@ -229,7 +229,7 @@ Ejecuta `cargo test --workspace --locked` para comprobar los dos paquetes. El n�
 | `crates/cometa/tests/i18n_coverage.rs`, `log_english.rs`, `docs_coherence.rs` | Los siete idiomas sin huecos ni filas muertas, el registro en inglés y la documentación al día |
 | `ui/test/` | La página: textos, clases, contraste, navegación con mando y la forma de los datos que manda Rust |
 | `pnpm --dir ui screens` | Cada pantalla en siete idiomas y cinco tamaños: nada cortado, tapado ni sin nombre |
-| `cometa --firefight` | Banco de failsafes (5 casos), también dentro de `cargo test` |
+| `cometa --firefight` | Banco de failsafes (6 casos), también dentro de `cargo test` |
 
 Límites conocidos: no hay tests contra hardware real de ELRS, Betaflight ni MAVLink (solo mocks en proceso); el flujo de arranque en frío y los failsafes de vuelo no están validados en vuelo.
 

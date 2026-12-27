@@ -37,10 +37,10 @@ public final class MainActivity extends Activity implements Drone.Listener {
     private final Handler main = new Handler(Looper.getMainLooper());
     private Stick left, right;
     private TextView readings, way, message;
-    private Button safe, land, takeoff, connect, forget, leave;
+    private Button safe, land, takeoff, connect, forget, leave, ask;
     private View start;
     private Drone drone;
-    private boolean flying, front, safeOn = true, motors, homeKnown, returning;
+    private boolean flying, front, safeOn = true, motors, homeKnown, returning, heldInAir;
     private long wifiLostAt, takeoffAt, noticeUntil;
     private String notice = "";
     private int ticks;
@@ -59,6 +59,18 @@ public final class MainActivity extends Activity implements Drone.Listener {
         String ip = getIntent().getStringExtra("ip");
         boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         if (debug && ip != null) fly(ip, getIntent().getIntExtra("port", 9003)); // simulated drone
+        int weakBars = getIntent().getIntExtra("weakBars", -1);
+        if (debug && weakBars >= 0) {
+            getSystemService(android.net.ConnectivityManager.class).registerNetworkCallback(
+                    new android.net.NetworkRequest.Builder()
+                            .addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI).build(),
+                    new android.net.ConnectivityManager.NetworkCallback() {
+                        @Override
+                        public void onCapabilitiesChanged(android.net.Network n, android.net.NetworkCapabilities now) {
+                            Drone.signal(MainActivity.this, now, weakBars);
+                        }
+                    });
+        }
     }
 
     /** If the app breaks, the last thing the drone hears is not a stick held to one side. */
@@ -117,6 +129,11 @@ public final class MainActivity extends Activity implements Drone.Listener {
 
         leave = button("Bağlantıyı kes", 14, GREY, v -> leave());
         root.addView(leave, at(-2, dp(48), Gravity.TOP | Gravity.END, 8));
+
+        ask = button("Bağlantı kopunca ne yapar? (yalnız sorar)", 14, GREY, v -> Core.askSignalLost());
+        FrameLayout.LayoutParams below = at(-2, dp(48), Gravity.TOP | Gravity.END, 8);
+        below.topMargin = dp(96);
+        root.addView(ask, below);
 
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -236,6 +253,7 @@ public final class MainActivity extends Activity implements Drone.Listener {
     private void showStart(boolean on) {
         start.setVisibility(on ? View.VISIBLE : View.GONE);
         leave.setVisibility(on ? View.GONE : View.VISIBLE);
+        ask.setVisibility(View.GONE);
         readings.setVisibility(on ? View.GONE : View.VISIBLE);
         way.setVisibility(on ? View.GONE : View.VISIBLE);
         connect.setEnabled(true);
@@ -260,7 +278,7 @@ public final class MainActivity extends Activity implements Drone.Listener {
 
     /** One button, one place: take off on the ground, home in the air, and stop on the way there. */
     private void held() {
-        if (!motors) {
+        if (!heldInAir) {
             if (!safeOn) Core.takeoff();
         } else if (safeOn) {
             notice("Eve dönemez: Güvenli kip açık. Önce kapatın.");
@@ -278,6 +296,7 @@ public final class MainActivity extends Activity implements Drone.Listener {
                     Core.stopHome();
                     break;
                 }
+                heldInAir = motors;
                 takeoffAt = System.currentTimeMillis();
                 v.setPressed(true);
                 break;
@@ -299,6 +318,8 @@ public final class MainActivity extends Activity implements Drone.Listener {
             if (!flying) return;
             if (front) {
                 Core.sticks(left.x, left.y, right.x, right.y, left.held || right.held);
+                // It means what the button said when the finger came down, or nothing.
+                if (heldInAir != motors) takeoffAt = 0;
                 if (takeoffAt != 0 && System.currentTimeMillis() - takeoffAt >= HOLD_MS) {
                     takeoffAt = 0;
                     held();
@@ -335,6 +356,8 @@ public final class MainActivity extends Activity implements Drone.Listener {
                     : String.format(new Locale("tr"), "Eve dönüş: pil %%%d olunca, yaklaşık %d dk %02d sn sonra",
                             (int) Math.ceil(s.getDouble("turn_at")), (int) s.getDouble("turn_in") / 60,
                             (int) s.getDouble("turn_in") % 60));
+            ask.setVisibility(safeOn && !motors && s.isNull("signal_lost") ? View.VISIBLE : View.GONE);
+            if (!motors && !s.isNull("signal_lost")) way.setText(signalLost(s.getString("signal_lost")));
             String warning = s.isNull("home_warning") ? "" : s.getString("home_warning");
             land.setBackground(shape(motors ? RED : DARK_RED));
 
@@ -375,6 +398,13 @@ public final class MainActivity extends Activity implements Drone.Listener {
         } catch (org.json.JSONException e) {
             android.util.Log.w("cometa", "state", e);
         }
+    }
+
+    /** The bytes as they came: what they mean on a Neo is not known. */
+    private static String signalLost(String state) {
+        if (state.equals("asked")) return "Neo'ya soruldu, yanıt bekleniyor";
+        if (state.equals("none")) return "Bağlantı kopunca ne yaptığı: Neo yanıt vermedi";
+        return "Bağlantı kopunca ne yaptığı, Neo'nun ham yanıtı: " + state.replace("answer ", "");
     }
 
     private static String metres(JSONObject s, String name) throws org.json.JSONException {

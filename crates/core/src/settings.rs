@@ -388,7 +388,7 @@ impl Default for Settings {
             geofence_alt_m: 60.0,
             geofence_dist_m: 60.0,
             geofence_land: false,
-            home_auto: Rules::DEFAULT.auto,
+            home_auto: false, // the desktop has no countdown on the screen yet
             home_reserve_pct: Rules::DEFAULT.reserve_pct,
             home_factor: Rules::DEFAULT.factor,
             home_dist_m: Rules::DEFAULT.max_distance_m,
@@ -694,7 +694,7 @@ impl Settings {
         data.invert_pitch = getb("invert_pitch", false);
         data.invert_roll = getb("invert_roll", false);
         data.geofence_land = getb("geofence_land", false);
-        data.home_auto = getb("home_auto", true);
+        data.home_auto = getb("home_auto", false);
         data.performance = obj
             .get("performance")
             .and_then(|x| serde_json::from_value(x.clone()).ok())
@@ -1340,7 +1340,7 @@ mod tests {
             geofence_alt_m: 45.0,
             geofence_dist_m: 90.0,
             geofence_land: true,
-            home_auto: false,
+            home_auto: true,
             home_reserve_pct: 15.0,
             home_factor: 1.5,
             home_dist_m: 30.0,

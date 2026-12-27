@@ -5,7 +5,7 @@
 //! Wi-Fi: el `Link` vive cerrado (sin socket, los envíos caen como tx_errors)
 //! y cada caso inyecta estados simulados para validar las transiciones de los
 //! cinco failsafes. Imprime PASS/FAIL por comprobación y resumen final; los
-//! `[*] tests` de abajo corren los mismos 5 casos en `cargo test`.
+//! `[*] tests` de abajo corren los mismos 6 casos en `cargo test`.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -228,7 +228,7 @@ fn publish(mut eng: Engine, mut report: CaseReport) -> CaseReport {
 }
 
 // ---------------------------------------------------------------------------
-// Los 5 casos
+// Los 6 casos
 // ---------------------------------------------------------------------------
 
 /// ENLACE: last_rx_at viejo (>8 s) en vuelo → descenso automático por throttle
@@ -526,6 +526,65 @@ fn case_video(dir: &std::path::Path) -> CaseReport {
     publish(eng, report)
 }
 
+/// VUELTA: con la batería justa cuenta atrás, vuelve a casa y el límite fijo no la corta;
+/// si el dron la abandona en el aire no se le vuelve a pedir.
+fn case_vuelta(dir: &std::path::Path) -> CaseReport {
+    let log = bench_log(dir, "vuelta");
+    let mut report = new_report(
+        "VUELTA",
+        "a 18 m de casa la batería justa abre una cuenta atrás y pide la vuelta una vez; \
+         el 12 % no corta una vuelta que la batería aguanta; si el dron la abandona, \
+         manda el piloto y vuelve a valer el límite fijo.",
+    );
+    let mut eng = bench_engine(
+        Arc::new(FakePad(Mutex::new(Some(pad_reading())))),
+        log.clone(),
+    );
+    let mut osd = ff_osd(true, 50, 14, 0.0, 0.0);
+    (osd.lat, osd.lon) = (HOME.lat + 0.000_162, HOME.lon);
+    eng.st.osd = Some(osd);
+    eng.st.home = Some(HOME);
+    eng.st.batt = Some(ff_battery(14));
+    let mark = log_mark(&log);
+    let step = |eng: &mut Engine, soc: u8, state: u8| {
+        let now = Instant::now();
+        eng.st.homeward_at = Some(now - Duration::from_secs(1));
+        (eng.st.osd_at, eng.st.batt_at) = (Some(now), Some(now));
+        eng.link.last_rx_at = Some(now);
+        eng.st.batt = Some(ff_battery(soc));
+        eng.st.osd.as_mut().expect("OSD del banco").flyc_state = state;
+        eng.diagnostics(Instant::now());
+        eng.process_pending_actions(Instant::now());
+    };
+    let asked = |log: &Arc<LogSink>| {
+        log_since(log, mark)
+            .iter()
+            .filter(|l| l.contains("[flight] rth_sent"))
+            .count()
+    };
+    step(&mut eng, 14, 0x06);
+    report.push(
+        eng.snapshot_now().way_home.countdown_s.is_some() && asked(&log) == 0,
+        "cuenta atrás en pantalla antes de volver",
+    );
+    for _ in 0..11 {
+        step(&mut eng, 14, 0x06);
+    }
+    report.push(asked(&log) == 1, "la vuelta se pide una sola vez");
+    step(&mut eng, 12, 0x0F);
+    report.push(
+        !eng.st.landing_active && eng.snapshot_now().way_home.going,
+        "al 12 % sigue volviendo: la batería aguanta el camino",
+    );
+    step(&mut eng, 12, 0x06);
+    step(&mut eng, 12, 0x06);
+    report.push(
+        eng.st.landing_active && asked(&log) == 1,
+        "abandonada en el aire: no se repite y el 12 % aterriza",
+    );
+    publish(eng, report)
+}
+
 /// GEOCERCA: posición fuera de radio → aviso de límite; con geofence_land el
 /// descenso automático se arma al superar el 120% del radio.
 fn case_geocerca(dir: &std::path::Path) -> CaseReport {
@@ -587,7 +646,7 @@ fn case_geocerca(dir: &std::path::Path) -> CaseReport {
 // Ejecución
 // ---------------------------------------------------------------------------
 
-/// Ejecuta los 5 casos en un directorio temporal propio.
+/// Ejecuta los 6 casos en un directorio temporal propio.
 pub fn run_cases() -> Vec<CaseReport> {
     let dir = std::env::temp_dir().join(format!("cometa-firefight-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("directorio temporal del banco");
@@ -597,6 +656,7 @@ pub fn run_cases() -> Vec<CaseReport> {
         case_mando(&dir),
         case_video(&dir),
         case_geocerca(&dir),
+        case_vuelta(&dir),
     ]
 }
 
@@ -679,6 +739,15 @@ mod bench {
             std::process::id()
         ));
         assert_case(case_video(&dir));
+    }
+
+    #[test]
+    fn vuelta_a_casa_con_la_bateria_justa() {
+        let dir = std::env::temp_dir().join(format!(
+            "cometa-firefight-test-vuelta-{}",
+            std::process::id()
+        ));
+        assert_case(case_vuelta(&dir));
     }
 
     #[test]

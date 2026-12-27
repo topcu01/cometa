@@ -16,6 +16,7 @@ final class Core {
     static native void land();
     static native void goHome();
     static native void stopHome();
+    static native void askSignalLost();
     static native void homeRules(boolean auto, float reservePct, float factor, float metres);
     static native void weakSignal(boolean weak);
     static native byte[] picture();

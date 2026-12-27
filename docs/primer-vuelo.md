@@ -134,7 +134,7 @@ Cómo ajustar cada autopiloto está en [DRIVERS.md](DRIVERS.md#mavlink-ardupilot
 cometa.exe --firefight
 ```
 
-Ejecuta 5 casos (enlace, batería, mando, vídeo y geocerca) contra el motor del DJI Neo, con batería al 12 % y geocerca de 60 m. Imprime PASS o FAIL y sale con código 0 si todo pasa, 1 si algo falla. **No es una prueba de vuelo**: no usa radio ni motores.
+Ejecuta 6 casos (enlace, batería, mando, vídeo, geocerca y vuelta a casa) contra el motor del DJI Neo, con batería al 12 % y geocerca de 60 m. Imprime PASS o FAIL y sale con código 0 si todo pasa, 1 si algo falla. **No es una prueba de vuelo**: no usa radio ni motores.
 
 - Windows: la salida solo se ve redirigida, por ejemplo `Start-Process -FilePath .\cometa.exe -ArgumentList '--firefight' -Wait -RedirectStandardOutput salida.txt`.
 - Mac: `/Applications/Cometa.app/Contents/MacOS/Cometa --firefight` (`~/Applications/` si la instalaste solo para tu usuario).

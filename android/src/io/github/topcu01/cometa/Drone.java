@@ -22,6 +22,7 @@ import android.net.MacAddress;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
+import android.net.wifi.WifiManager;
 import android.net.wifi.WifiNetworkSpecifier;
 import android.os.Build;
 import android.os.Handler;
@@ -53,9 +54,6 @@ final class Drone {
 
     private static final UUID SERVICE = shortId(0xFFF0), NOTIFY = shortId(0xFFF4), WRITE = shortId(0xFFF5),
             CONFIG = shortId(0x2902);
-
-    /** Where Android itself shows one bar. Not yet measured with a Neo. */
-    private static final int WEAK_DBM = -80;
 
     private final Context context;
     private final SharedPreferences saved;
@@ -299,12 +297,12 @@ final class Drone {
 
             @Override
             public void onCapabilitiesChanged(Network network, NetworkCapabilities now) {
-                int dbm = now.getSignalStrength();
-                Core.weakSignal(dbm != NetworkCapabilities.SIGNAL_STRENGTH_UNSPECIFIED && dbm < WEAK_DBM);
+                signal(context, now, 1);
             }
 
             @Override
             public void onLost(Network network) {
+                Core.weakSignal(false); // the core sees the silence itself
                 listener.lost();
                 again(wifi);
             }
@@ -316,6 +314,17 @@ final class Drone {
             }
         };
         networks.requestNetwork(request, joining, main, 40_000);
+    }
+
+    /**
+     * Weak is one bar or none. Android only tells of a change of bars, so the limit has to be
+     * one of its own steps: with any other the last word would stay when the signal is good again.
+     */
+    static void signal(Context context, NetworkCapabilities now, int weakBars) {
+        int dbm = now.getSignalStrength();
+        WifiManager wifi = context.getSystemService(WifiManager.class);
+        Core.weakSignal(dbm != NetworkCapabilities.SIGNAL_STRENGTH_UNSPECIFIED
+                && wifi.calculateSignalLevel(dbm) <= weakBars);
     }
 
     private void again(JSONObject wifi) {
